@@ -1169,3 +1169,49 @@ func TestSecretsCheckFindsValueWithoutHeadingNumber(t *testing.T) {
 		t.Errorf("the values without their heading numbers were not found: %v, %q", err, stdout)
 	}
 }
+
+// Sheet names become headings and file names and are not rewritten, so a
+// value in one is reported.
+func TestSecretValueInSheetName(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFiles(t, map[string]string{
+		"values.yml": "host: Fake-Host-0001\n",
+		"doc.md":     "# T\n\ntext\n",
+	})
+	if err := runForward([]string{"-d", "doc.xlsx", "doc.md"}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := excelize.OpenFile("doc.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetSheetName(f.GetSheetName(0), "at Fake-Host-0001"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Save(); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	_, stderr := capture(t, func() {
+		err = runReverse([]string{"-s", "doc.xlsx", "-d", "out", "--split-sheets", "--secrets", "values.yml"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr, `warning: the name of sheet 1 contains the value of secret "host"`) {
+		t.Errorf("the value in the sheet name was not reported: %q", stderr)
+	}
+	if strings.Contains(stderr, "Fake-Host-0001") {
+		t.Error("stderr contains the value")
+	}
+}
+
+// The flag package stops reading options at the first file name.
+func TestSecretsCheckRejectsOptionsAfterFiles(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFiles(t, map[string]string{"values.yml": "host: Fake-Host-0001\n", "doc.md": "# T\n"})
+	err := runSecrets([]string{"check", "doc.md", "--secrets", "values.yml"})
+	if err == nil || !strings.Contains(err.Error(), "before the files") {
+		t.Errorf("got %v, want an error about the order of the arguments", err)
+	}
+}

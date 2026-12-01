@@ -422,18 +422,28 @@ type source struct {
 
 // startsWith reports whether the node is written in the file starting with
 // the character c, after its anchor if it has one. The position of a node is
-// the position of its tag or anchor, whichever comes first.
+// the position of its tag or anchor, whichever comes first, and what follows
+// an anchor can be on a later line.
 func (src *source) startsWith(node *yaml.Node, c rune) bool {
 	if node.Line < 1 || node.Line > len(src.lines) || node.Column < 1 {
 		return false
 	}
 	// The parser does not count a byte order mark as a column.
-	line := []rune(strings.TrimPrefix(src.lines[node.Line-1], "\uFEFF"))
+	i := node.Line - 1
+	line := []rune(strings.TrimPrefix(src.lines[i], "\uFEFF"))
 	at := node.Column - 1
 	if node.Anchor != "" && at < len(line) && line[at] == '&' {
 		at += 1 + utf8.RuneCountInString(node.Anchor)
-		for at < len(line) && (line[at] == ' ' || line[at] == '\t') {
-			at++
+		for {
+			for at < len(line) && (line[at] == ' ' || line[at] == '\t') {
+				at++
+			}
+			// The rest of the line is empty or a comment.
+			if (at < len(line) && line[at] != '#') || i+1 >= len(src.lines) {
+				break
+			}
+			i++
+			line, at = []rune(src.lines[i]), 0
 		}
 	}
 	return at < len(line) && line[at] == c
