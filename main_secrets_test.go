@@ -1215,6 +1215,13 @@ func TestSecretValueInSheetName(t *testing.T) {
 		t.Errorf("the error shows the value or does not name the secret: %v", strings.ReplaceAll(fmt.Sprint(err), "Fake-Host-0001", "(value)"))
 	}
 
+	// The error quotes the name, which rewrites characters such as ".
+	writeFiles(t, map[string]string{"quote.yml": "q: 'Fake\"Quote\u3000-0003'\n"})
+	err = runReverse([]string{"-s", "doc.xlsx", "-d", "none.md", "--sheet", "Fake\"Quote\u3000-0003", "--secrets", "quote.yml"})
+	if err == nil || strings.Contains(err.Error(), "Quote") || !strings.Contains(err.Error(), `secret "q"`) {
+		t.Errorf("the error shows the quoted value or does not name the secret")
+	}
+
 	// As a heading of several sheets in one file, the name is in the Markdown.
 	f, err = excelize.OpenFile("doc.xlsx")
 	if err != nil {
