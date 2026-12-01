@@ -70,6 +70,9 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 		"utf16be.yml":   "\xFE\xFF\x00a\x00:\x00 \x00F\x00a\x00k\x00e\x00\n",
 		"anchor.yml":    "a: &" + fake + " two-words\n",
 		"colon.yml":     "a: one-value\nb: one-value\nk: " + fake + ": x\n",
+		"tag12.yml":     "a: &x ! " + fake + "\nb: *x\n",
+		"tag13.yml":     "a: &x\t!  " + fake + "\nb: *x\n",
+		"star.yml":      "a: one-value\nb: *" + fake + "\n",
 	} {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -93,6 +96,11 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 		if got := strings.Contains(err.Error(), "(near line "); got != (want != "") || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %q, want the line as %q", name, err, want)
 		}
+	}
+	// A value that starts with "*" is an alias, which the parser rejects
+	// without a line when no anchor has that name.
+	if _, err := Load(filepath.Join(dir, "star.yml")); !strings.Contains(err.Error(), `starts with "*"`) {
+		t.Errorf("star.yml: got %q, want the reason", err)
 	}
 	if _, err := Load(filepath.Join(dir, "missing.yml")); err == nil || !strings.Contains(err.Error(), "missing.yml") {
 		t.Errorf("missing file: got %v", err)
