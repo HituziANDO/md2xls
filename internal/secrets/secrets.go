@@ -48,9 +48,12 @@ var (
 	// placeholder stands for an escaped, literal "{{secret:".
 	placeholderRegex = regexp.MustCompile(placeholderWord + placeholderOpen + `([0-9]+)` + placeholderClose + placeholderWord + `|` + placeholderOpen + placeholderClose)
 	numberedRegex    = regexp.MustCompile(placeholderWord + placeholderOpen + `[0-9]+` + placeholderClose + placeholderWord)
-	// Text such as "{{ secret:NAME }}" or "{{Secret:NAME}}" that a writer may
-	// take for a reference.
-	lookAlikeRegex = regexp.MustCompile(`(?i)\\?\{\{\s*secret\s*:`)
+	// Text such as "{{ secret:NAME }}", "{{Secret:NAME}}", "{{secrets:NAME}}"
+	// or a reference with a full-width colon that a writer may take for a
+	// reference.
+	lookAlikeRegex = regexp.MustCompile(`(?i)\\?\{\{\s*secrets?\s*[:\x{FF1A}]`)
+	// The start of a yaml.v3 syntax error.
+	yamlErrorLine = regexp.MustCompile(`^yaml: line ([0-9]+):`)
 	// Excel stores text as XML: other control characters cannot be written,
 	// a carriage return is read back as a line feed, and _xHHHH_ is read back
 	// as the character with that code.
@@ -340,6 +343,15 @@ type Store struct {
 	values map[string]string
 }
 
+// invalidYAML reports a file that the YAML parser rejects. The parser's
+// message can quote the offending text, so only its line number is kept.
+func invalidYAML(path string, err error) error {
+	if m := yamlErrorLine.FindStringSubmatch(err.Error()); m != nil {
+		return fmt.Errorf("secrets file %q is not valid YAML (near line %s)", path, m[1])
+	}
+	return fmt.Errorf("secrets file %q is not valid YAML", path)
+}
+
 // Load reads a YAML file of secret values. Nested keys are joined with ".",
 // and every value is kept as the text written in the file. Errors name the
 // file but never quote its content.
@@ -359,8 +371,7 @@ func Load(path string) (*Store, error) {
 	var doc yaml.Node
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	if err := decoder.Decode(&doc); err != nil && err != io.EOF {
-		// The parser's message can quote the offending text, so drop it.
-		return nil, fmt.Errorf("secrets file %q is not valid YAML", path)
+		return nil, invalidYAML(path, err)
 	}
 	for {
 		var next yaml.Node
@@ -369,7 +380,7 @@ func Load(path string) (*Store, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("secrets file %q is not valid YAML", path)
+			return nil, invalidYAML(path, err)
 		}
 		// A trailing "---" starts an empty document, which holds nothing.
 		if len(next.Content) > 0 && next.Content[0].Tag != "!!null" {
