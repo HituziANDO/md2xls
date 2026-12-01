@@ -1148,3 +1148,24 @@ func TestSecretReferencesInImages(t *testing.T) {
 		t.Error("an Excel file was written")
 	}
 }
+
+// "md2xls reverse" removes a heading number, so a value that starts like one
+// loses its beginning before the values are looked for.
+func TestSecretsCheckFindsValueWithoutHeadingNumber(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFiles(t, map[string]string{
+		"values.yml": "num: '1. Fake-Num-0004'\nsub: '2.10.3. Fake-Sub-0005'\n",
+		"doc.md":     "# {{secret:num}}\n\n### {{secret:sub}}\n",
+	})
+	if err := runForward([]string{"--secrets", "values.yml", "--no-heading-number", "-d", "doc.xlsx", "doc.md"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runReverse([]string{"-s", "doc.xlsx", "-d", "back.md", "--secrets", "values.yml"}); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	stdout, _ := capture(t, func() { err = runSecrets([]string{"check", "--secrets", "values.yml", "back.md"}) })
+	if err == nil || stdout != "back.md:1: num\nback.md:3: sub\n" {
+		t.Errorf("the values without their heading numbers were not found: %v, %q", err, stdout)
+	}
+}

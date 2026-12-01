@@ -69,6 +69,7 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 		"utf16.yml":     "\xFF\xFEa\x00:\x00 \x00F\x00a\x00k\x00e\x00\n\x00",
 		"utf16be.yml":   "\xFE\xFF\x00a\x00:\x00 \x00F\x00a\x00k\x00e\x00\n",
 		"anchor.yml":    "a: &" + fake + " two-words\n",
+		"colon.yml":     "a: one-value\nb: one-value\nk: " + fake + ": x\n",
 	} {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -86,17 +87,24 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 			t.Errorf("%s: the error does not name the file", name)
 		}
 	}
+	// The line of a syntax error is given, as a number only.
+	for name, want := range map[string]string{"colon.yml": "(near line 3)", "scalar.yml": ""} {
+		_, err := Load(filepath.Join(dir, name))
+		if got := strings.Contains(err.Error(), "(near line "); got != (want != "") || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %q, want the line as %q", name, err, want)
+		}
+	}
 	if _, err := Load(filepath.Join(dir, "missing.yml")); err == nil || !strings.Contains(err.Error(), "missing.yml") {
 		t.Errorf("missing file: got %v", err)
 	}
 }
 
 func TestLookAlikes(t *testing.T) {
-	text := "{{ secret:a }} is not one\n{{secret:a}} and \\{{secret:b}} are fine\n{{Secret:a}}\n{{ user.name }} and {{secrets}}\n\\{{ secret:a }} is not an escape\n{{secret :a}}"
+	text := "{{ secret:a }} is not one\n{{secret:a}} and \\{{secret:b}} are fine\n{{Secret:a}}\n{{ user.name }} and {{secrets}}\n\\{{ secret:a }} is not an escape\n{{secret :a}}\n{{secrets:a}}\n{{secret\uff1aa}}"
 	// Only the exact "\{{secret:" is an escape; a backslash before other
 	// text that resembles a reference stays in the workbook, so it is reported.
-	if got := LookAlikes(text); !slices.Equal(got, []int{1, 3, 5, 6}) {
-		t.Errorf("LookAlikes = %v, want [1 3 5 6]", got)
+	if got := LookAlikes(text); !slices.Equal(got, []int{1, 3, 5, 6, 7, 8}) {
+		t.Errorf("LookAlikes = %v, want [1 3 5 6 7 8]", got)
 	}
 }
 

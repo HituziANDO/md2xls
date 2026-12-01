@@ -648,14 +648,16 @@ func runSecrets(args []string) error {
 	reverser.AddForm(secrets.WithoutFinalLineFeeds)
 	// "md2xls reverse" escapes characters such as | in table cells, writes a
 	// line break in a table cell's inline code as &#10;, escapes characters
-	// such as & in the Mermaid labels made from shapes, and starts every line
-	// of a blockquote with "> ".
+	// such as & in the Mermaid labels made from shapes, starts every line of a
+	// blockquote with "> ", and removes the heading number that a value at the
+	// start of a heading can read like.
 	reverser.AddForm(writer.EscapeTableCell)
 	reverser.AddForm(func(value string) string {
 		return strings.ReplaceAll(writer.EscapeTableCell(value), "<br>", "&#10;")
 	})
 	reverser.AddForm(reader.EscapeMermaidLabel)
 	reverser.AddForm(func(value string) string { return strings.ReplaceAll(value, "\n", "\n> ") })
+	reverser.AddForm(reader.WithoutHeadingNumber)
 
 	found := 0
 	for _, file := range fs.Args() {
