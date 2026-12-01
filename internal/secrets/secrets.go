@@ -346,6 +346,9 @@ type Store struct {
 // invalidYAML reports a file that the YAML parser rejects. The parser's
 // message can quote the offending text, so only its line number is kept.
 func invalidYAML(path string, err error) error {
+	if strings.HasPrefix(err.Error(), "yaml: unknown anchor") {
+		return fmt.Errorf("secrets file %q has a value that starts with \"*\", which YAML reads as an alias, and no anchor has that name; put the value in quotes", path)
+	}
 	if m := yamlErrorLine.FindStringSubmatch(err.Error()); m != nil {
 		return fmt.Errorf("secrets file %q is not valid YAML (near line %s)", path, m[1])
 	}
@@ -418,15 +421,22 @@ type source struct {
 }
 
 // startsWith reports whether the node is written in the file starting with
-// the character c. The position of a node is the position of its tag or
-// anchor, if it has one.
+// the character c, after its anchor if it has one. The position of a node is
+// the position of its tag or anchor, whichever comes first.
 func (src *source) startsWith(node *yaml.Node, c rune) bool {
-	if node.Line < 1 || node.Line > len(src.lines) {
+	if node.Line < 1 || node.Line > len(src.lines) || node.Column < 1 {
 		return false
 	}
 	// The parser does not count a byte order mark as a column.
 	line := []rune(strings.TrimPrefix(src.lines[node.Line-1], "\uFEFF"))
-	return node.Column >= 1 && node.Column <= len(line) && line[node.Column-1] == c
+	at := node.Column - 1
+	if node.Anchor != "" && at < len(line) && line[at] == '&' {
+		at += 1 + utf8.RuneCountInString(node.Anchor)
+		for at < len(line) && (line[at] == ' ' || line[at] == '\t') {
+			at++
+		}
+	}
+	return at < len(line) && line[at] == c
 }
 
 // aliasTargets collects the nodes that an alias in the document refers to.
