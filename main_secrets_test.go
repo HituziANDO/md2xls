@@ -1205,6 +1205,28 @@ func TestSecretValueInSheetName(t *testing.T) {
 		t.Error("stderr contains the value")
 	}
 
+	// As a heading of several sheets in one file, the name is in the Markdown.
+	f, err = excelize.OpenFile("doc.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.NewSheet("Other"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SaveAs("two.xlsx"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	_, stderr = capture(t, func() {
+		err = runReverse([]string{"-s", "two.xlsx", "-d", "two.md", "--all-sheets", "--secrets", "values.yml"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr, `warning: two.md:1: the value of secret "host" is still in the Markdown`) || strings.Contains(stderr, "the name of sheet") {
+		t.Errorf("the value in the heading was not reported once: %q", stderr)
+	}
+
 	// The name of the only sheet is not written to a single Markdown file.
 	_, stderr = capture(t, func() {
 		err = runReverse([]string{"-s", "doc.xlsx", "-d", "one.md", "--secrets", "values.yml"})
@@ -1254,5 +1276,55 @@ func TestSecretsCheckFindsValueWithoutListMarker(t *testing.T) {
 		if err == nil || !strings.Contains(stdout, ": "+name+"\n") {
 			t.Errorf("the value of %q without its list marker was not found: %q", name, stdout)
 		}
+	}
+}
+
+// A backslash right after a word makes the reference literal, which a writer
+// of "DOMAIN\{{secret:user}}" does not expect.
+func TestEscapedReferenceAfterWordWarning(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFiles(t, map[string]string{
+		"doc.md":     "# T\n\nLogin as CORP\\{{secret:user}} here\n\nWrite `\\{{secret:NAME}}` for the text\n",
+		"values.yml": "user: Fake-User-7788\n",
+	})
+	var err error
+	_, stderr := capture(t, func() { err = runForward([]string{"--secrets", "values.yml", "-d", "doc.xlsx", "doc.md"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(stderr, "warning: doc.md:") != 1 || !strings.Contains(stderr, "warning: doc.md:3: ") {
+		t.Errorf("expected one warning for doc.md:3, got %q", stderr)
+	}
+}
+
+// "md2xls reverse --secrets" reports the values that it leaves in the
+// Markdown, at the places where "md2xls secrets check" finds them.
+func TestReverseReportsValuesLeftInMarkdown(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFiles(t, map[string]string{
+		"values.yml": "bullet: '\u2022 Fake-Bullet-0001'\nnum: '1. Fake-Num-0004'\nplain: Fake-Plain-0009\n",
+		"doc.md":     "# {{secret:num}}\n\n{{secret:bullet}}\n\ntext {{secret:plain}}\n\n| a |\n| --- |\n| {{secret:bullet}} |\n",
+	})
+	if err := runForward([]string{"--secrets", "values.yml", "--no-heading-number", "-d", "doc.xlsx", "doc.md"}); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	_, stderr := capture(t, func() { err = runReverse([]string{"-s", "doc.xlsx", "-d", "back.md", "--secrets", "values.yml"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`warning: back.md:1: the value of secret "num" is still in the Markdown`,
+		`warning: back.md:3: the value of secret "bullet" is still in the Markdown`,
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q: %q", want, stderr)
+		}
+	}
+	if strings.Count(stderr, "is still in the Markdown") != 2 {
+		t.Errorf("replaced values were reported: %q", stderr)
+	}
+	if strings.Contains(stderr, "Fake-") {
+		t.Error("stderr contains a value")
 	}
 }

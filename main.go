@@ -163,6 +163,9 @@ func parseSources(cfg config.Config, mask bool) ([][]parser.Component, error) {
 		for _, line := range secrets.LookAlikes(string(data)) {
 			fmt.Fprintf(os.Stderr, "warning: %s:%d: text such as \"{{ secret:\" is not a secret reference and is left as written; a reference is {{secret:NAME}}, in lower case and without spaces\n", source, line)
 		}
+		for _, line := range secrets.EscapedAfterWord(string(data)) {
+			fmt.Fprintf(os.Stderr, "warning: %s:%d: \"\\{{secret:\" after a letter, a digit or a backslash is literal text, not a reference; to fill in a value there, put the backslash in the value\n", source, line)
+		}
 		for _, line := range malformed {
 			problems = append(problems, fmt.Sprintf("%s:%d: malformed secret reference (expected {{secret:NAME}} with ASCII letters, digits, '.', '_' or '-')", source, line))
 		}
@@ -493,10 +496,19 @@ func runReverse(args []string) error {
 		cfg.Secrets = secretsPath
 	}
 	var reverser *secrets.Reverser
+	// Reports the values that stay in the written Markdown.
+	reportLeft := func(path, markdown string) {}
 	if cfg.Secrets != "" {
 		store, err := secrets.Load(cfg.Secrets)
 		if err != nil {
 			return err
+		}
+		left, _ := store.Reverser()
+		addMarkdownForms(left)
+		reportLeft = func(path, markdown string) {
+			for _, m := range left.Find(store.MaskReferences(markdown)) {
+				fmt.Fprintf(os.Stderr, "warning: %s:%d: the value of secret %q is still in the Markdown\n", path, 1+strings.Count(markdown[:m.Start], "\n"), m.Name)
+			}
 		}
 		var warnings []string
 		reverser, warnings = store.Reverser()
@@ -521,10 +533,10 @@ func runReverse(args []string) error {
 			continue
 		}
 		reverser.ReplaceComponents(sheet.Components)
-		// Sheet names are not rewritten. They become the file names of split
-		// sheets and the headings of several sheets in one file.
+		// Sheet names are not rewritten, and the file names of split sheets
+		// hold them. A name written as a heading is reported with the Markdown.
 		var inName []string
-		if cfg.Reverse.SplitSheets || len(sheets) > 1 {
+		if cfg.Reverse.SplitSheets {
 			for _, m := range reverser.Find(sheet.Name) {
 				if !slices.Contains(inName, m.Name) {
 					inName = append(inName, m.Name)
@@ -533,7 +545,7 @@ func runReverse(args []string) error {
 		}
 		sort.Strings(inName)
 		for _, name := range inName {
-			fmt.Fprintf(os.Stderr, "warning: the name of sheet %d contains the value of secret %q; sheet names are not rewritten\n", sheet.Number, name)
+			fmt.Fprintf(os.Stderr, "warning: the name of sheet %d contains the value of secret %q, and so does the name of its file; sheet names are not rewritten\n", sheet.Number, name)
 		}
 		for _, w := range svgSecretWarnings(reverser, sheet.Components, outputDir) {
 			fmt.Fprintf(os.Stderr, "warning: %s\n", w)
@@ -554,9 +566,11 @@ func runReverse(args []string) error {
 				return ch
 			}, sheet.Name)
 			path := filepath.Join(outputDir, fmt.Sprintf("%03d_%s.md", sheet.Number, name))
-			if err := writeMarkdown(path, secrets.EscapeLiterals(w.Write(sheet.Components))); err != nil {
+			markdown := secrets.EscapeLiterals(w.Write(sheet.Components))
+			if err := writeMarkdown(path, markdown); err != nil {
 				return err
 			}
+			reportLeft(path, markdown)
 		}
 	} else {
 		var blocks []parser.Component
@@ -566,9 +580,11 @@ func runReverse(args []string) error {
 			}
 			blocks = append(blocks, sheet.Components...)
 		}
-		if err := writeMarkdown(cfg.Reverse.Dst, secrets.EscapeLiterals(w.Write(blocks))); err != nil {
+		markdown := secrets.EscapeLiterals(w.Write(blocks))
+		if err := writeMarkdown(cfg.Reverse.Dst, markdown); err != nil {
 			return err
 		}
+		reportLeft(cfg.Reverse.Dst, markdown)
 	}
 	if reverser != nil {
 		counts := reverser.Counts()
@@ -622,6 +638,25 @@ func svgSecretWarnings(reverser *secrets.Reverser, components []parser.Component
 	return warnings
 }
 
+// addMarkdownForms makes the reverser find the values as Markdown holds them.
+func addMarkdownForms(reverser *secrets.Reverser) {
+	// A value may be quoted without the line feed that ends a YAML block scalar.
+	reverser.AddForm(secrets.WithoutFinalLineFeeds)
+	// "md2xls reverse" escapes characters such as | in table cells, writes a
+	// line break in a table cell's inline code as &#10;, escapes characters
+	// such as & in the Mermaid labels made from shapes, starts every line of a
+	// blockquote with "> ", and removes the heading number or the list marker
+	// that the start of a value can read like.
+	reverser.AddForm(writer.EscapeTableCell)
+	reverser.AddForm(func(value string) string {
+		return strings.ReplaceAll(writer.EscapeTableCell(value), "<br>", "&#10;")
+	})
+	reverser.AddForm(reader.EscapeMermaidLabel)
+	reverser.AddForm(func(value string) string { return strings.ReplaceAll(value, "\n", "\n> ") })
+	reverser.AddForm(reader.WithoutHeadingNumber)
+	reverser.AddForm(reader.WithoutListPrefix)
+}
+
 // runSecrets handles "md2xls secrets check", which a pre-commit hook calls to
 // keep secret values out of committed Markdown.
 func runSecrets(args []string) error {
@@ -665,21 +700,7 @@ func runSecrets(args []string) error {
 	if reverser.Len() == 0 {
 		fmt.Fprintf(os.Stderr, "warning: secrets file %q has no value of %d or more characters, so nothing is checked\n", secretsPath, secrets.MinReverseLength)
 	}
-	// A value may be quoted without the line feed that ends a YAML block scalar.
-	reverser.AddForm(secrets.WithoutFinalLineFeeds)
-	// "md2xls reverse" escapes characters such as | in table cells, writes a
-	// line break in a table cell's inline code as &#10;, escapes characters
-	// such as & in the Mermaid labels made from shapes, starts every line of a
-	// blockquote with "> ", and removes the heading number or the list marker
-	// that the start of a value can read like.
-	reverser.AddForm(writer.EscapeTableCell)
-	reverser.AddForm(func(value string) string {
-		return strings.ReplaceAll(writer.EscapeTableCell(value), "<br>", "&#10;")
-	})
-	reverser.AddForm(reader.EscapeMermaidLabel)
-	reverser.AddForm(func(value string) string { return strings.ReplaceAll(value, "\n", "\n> ") })
-	reverser.AddForm(reader.WithoutHeadingNumber)
-	reverser.AddForm(reader.WithoutListPrefix)
+	addMarkdownForms(reverser)
 
 	found := 0
 	for _, file := range fs.Args() {

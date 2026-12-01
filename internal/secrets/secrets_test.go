@@ -110,11 +110,18 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 }
 
 func TestLookAlikes(t *testing.T) {
-	text := "{{ secret:a }} is not one\n{{secret:a}} and \\{{secret:b}} are fine\n{{Secret:a}}\n{{ user.name }} and {{secrets}}\n\\{{ secret:a }} is not an escape\n{{secret :a}}\n{{secrets:a}}\n{{secret\uff1aa}}"
+	text := "{{ secret:a }} is not one\n{{secret:a}} and \\{{secret:b}} are fine\n{{Secret:a}}\n{{ user.name }} and {{secrets}}\n\\{{ secret:a }} is not an escape\n{{secret :a}}\n{{secrets:a}}\n{{secret\uff1aa}}\n{{secret.a.b}}\n${{ secrets.TOKEN }} belongs to another tool"
 	// Only the exact "\{{secret:" is an escape; a backslash before other
 	// text that resembles a reference stays in the workbook, so it is reported.
-	if got := LookAlikes(text); !slices.Equal(got, []int{1, 3, 5, 6, 7, 8}) {
-		t.Errorf("LookAlikes = %v, want [1 3 5 6 7 8]", got)
+	if got := LookAlikes(text); !slices.Equal(got, []int{1, 3, 5, 6, 7, 8, 9}) {
+		t.Errorf("LookAlikes = %v, want [1 3 5 6 7 8 9]", got)
+	}
+}
+
+func TestEscapedAfterWord(t *testing.T) {
+	text := "CORP\\{{secret:user}} is literal\nwrite `\\{{secret:NAME}}` or \\{{secret:NAME}}\nCORP\\\\{{secret:user}}\n9\\{{secret:a}} and CORP\\ {{secret:a}}"
+	if got := EscapedAfterWord(text); !slices.Equal(got, []int{1, 3, 4}) {
+		t.Errorf("EscapedAfterWord = %v, want [1 3 4]", got)
 	}
 }
 
