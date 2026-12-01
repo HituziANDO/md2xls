@@ -383,12 +383,31 @@ func Load(path string) (*Store, error) {
 	if root.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("secrets file %q must be a YAML mapping of names to values", path)
 	}
-	aliased := map[*yaml.Node]bool{}
-	aliasTargets(&doc, aliased)
-	if err := store.flatten(root, "", 0, aliased); err != nil {
+	src := &source{lines: strings.Split(string(data), "\n"), aliased: map[*yaml.Node]bool{}}
+	aliasTargets(&doc, src.aliased)
+	if err := store.flatten(root, "", 0, src); err != nil {
 		return nil, fmt.Errorf("secrets file %q: %w", path, err)
 	}
 	return store, nil
+}
+
+// source is what flatten needs to know about the values file besides the
+// mapping it reads.
+type source struct {
+	lines   []string
+	aliased map[*yaml.Node]bool // the nodes that an alias refers to
+}
+
+// startsWith reports whether the node is written in the file starting with
+// the character c. The position of a node is the position of its tag or
+// anchor, if it has one.
+func (src *source) startsWith(node *yaml.Node, c rune) bool {
+	if node.Line < 1 || node.Line > len(src.lines) {
+		return false
+	}
+	// The parser does not count a byte order mark as a column.
+	line := []rune(strings.TrimPrefix(src.lines[node.Line-1], "\uFEFF"))
+	return node.Column >= 1 && node.Column <= len(line) && line[node.Column-1] == c
 }
 
 // aliasTargets collects the nodes that an alias in the document refers to.
@@ -409,7 +428,7 @@ func resolveAlias(node *yaml.Node) *yaml.Node {
 	return node
 }
 
-func (s *Store) flatten(mapping *yaml.Node, prefix string, depth int, aliased map[*yaml.Node]bool) error {
+func (s *Store) flatten(mapping *yaml.Node, prefix string, depth int, src *source) error {
 	if depth > 100 {
 		// An alias that refers to its own ancestor never ends.
 		return fmt.Errorf("the mappings are nested too deeply")
@@ -433,16 +452,18 @@ func (s *Store) flatten(mapping *yaml.Node, prefix string, depth int, aliased ma
 					}
 				}
 			}
-			if err := s.flatten(value, name+".", depth+1, aliased); err != nil {
+			if err := s.flatten(value, name+".", depth+1, src); err != nil {
 				return err
 			}
 		case yaml.ScalarNode:
 			// Unquoted, a first word "!text" is a tag and "&text" an anchor:
-			// YAML leaves that word out of the value without notice.
-			if strings.HasPrefix(value.Tag, "!") && !strings.HasPrefix(value.Tag, "!!") {
+			// YAML leaves that word, or a "!" on its own, out of the value
+			// without notice. Only the tag "!!str" says what the value is anyway.
+			tagged := value.Style&yaml.TaggedStyle != 0
+			if (tagged || src.startsWith(value, '!')) && !(tagged && value.Tag == "!!str") {
 				return fmt.Errorf("the value of %q starts with \"!\", which YAML reads as a tag; put the value in quotes", name)
 			}
-			if value.Anchor != "" && !aliased[value] {
+			if value.Anchor != "" && !src.aliased[value] {
 				return fmt.Errorf("the value of %q starts with \"&\", which YAML reads as an anchor that nothing refers to; put the value in quotes", name)
 			}
 			if _, exists := s.values[name]; exists {

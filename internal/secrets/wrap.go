@@ -9,8 +9,11 @@ import (
 
 // WrapParagraph splits a paragraph into rows of at most max characters
 // without dividing any of the values. Reverse conversion recognizes a value
-// only when one worksheet cell holds all of it. Like the renderer's own
-// wrapping, a row ends at a space where possible and the space is dropped.
+// only when one worksheet cell holds all of it. A row ends at a space where
+// possible and the space is dropped, like the renderer's wrapping of a
+// paragraph without formatting. The renderer wraps a paragraph with formatting
+// in its own way (parser.SplitRichTextPer), so the rows of such a paragraph
+// can end at other places here.
 // ok is false when overlapping occurrences of values are together longer
 // than a row.
 func WrapParagraph(p parser.PlainText, values []string, max int) (rows []parser.PlainText, ok bool) {

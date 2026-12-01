@@ -56,6 +56,12 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 		"merge.yml":     "base: &b\n  password: " + fake + "\nprod:\n  <<: *b\n",
 		"tag.yml":       "a: !" + fake + " two-words\n",
 		"tagonly.yml":   "a: !" + fake + "\n",
+		"tag2.yml":      "a: !!" + fake + " two-words\n",
+		"tag3.yml":      "a: !<" + fake + "> two-words\n",
+		"tag4.yml":      "a: ! " + fake + "\n",
+		"tag5.yml":      "\uFEFFキー: ! " + fake + "\n",
+		"tag6.yml":      "a:\r\n  b: !\r\n    " + fake + "\r\n",
+		"tag7.yml":      "{\"a\": ! " + fake + "}\n",
 		"anchor.yml":    "a: &" + fake + " two-words\n",
 	} {
 		path := filepath.Join(dir, name)
@@ -255,8 +261,8 @@ func TestLoadAcceptsBracedMappings(t *testing.T) {
 }
 
 func TestLoadResolvesAliases(t *testing.T) {
-	store := loadYAML(t, "a: &x one-value\nb: *x\nc: !!str 0123\n")
-	for name, want := range map[string]string{"a": "one-value", "b": "one-value", "c": "0123"} {
+	store := loadYAML(t, "\uFEFFa: &x one-value\nb: *x\nc: !!str 0123\nd: \"!quoted\"\ne: '! quoted'\nf: |\n  !block\n")
+	for name, want := range map[string]string{"a": "one-value", "b": "one-value", "c": "0123", "d": "!quoted", "e": "! quoted", "f": "!block\n"} {
 		if got, ok := store.Value(name); !ok || got != want {
 			t.Errorf("%s: the value was not read", name)
 		}
