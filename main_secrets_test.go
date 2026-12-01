@@ -1345,3 +1345,17 @@ func TestReverseReportsValuesLeftInMarkdown(t *testing.T) {
 		t.Error("stderr contains a value")
 	}
 }
+
+// In a table cell typed by hand, only | is escaped.
+func TestSecretsCheckFindsValueWithEscapedPipe(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFiles(t, map[string]string{
+		"values.yml": "lt: 'Fake|Lt<0003'\nbs: 'Fake|Bs\\0004'\n",
+		"doc.md":     "| a |\n| --- |\n| Fake\\|Lt<0003 |\n| Fake\\|Bs\\0004 |\n",
+	})
+	var err error
+	stdout, _ := capture(t, func() { err = runSecrets([]string{"check", "--secrets", "values.yml", "doc.md"}) })
+	if err == nil || stdout != "doc.md:3: lt\ndoc.md:4: bs\n" {
+		t.Errorf("the values with only | escaped were not found: %v, %q", err, stdout)
+	}
+}

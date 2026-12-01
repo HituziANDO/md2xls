@@ -48,11 +48,12 @@ var (
 	// placeholder stands for an escaped, literal "{{secret:".
 	placeholderRegex = regexp.MustCompile(placeholderWord + placeholderOpen + `([0-9]+)` + placeholderClose + placeholderWord + `|` + placeholderOpen + placeholderClose)
 	numberedRegex    = regexp.MustCompile(placeholderWord + placeholderOpen + `[0-9]+` + placeholderClose + placeholderWord)
-	// Text such as "{{ secret:NAME }}", "{{Secret:NAME}}", "{{secrets:NAME}}",
-	// "{{secret.NAME}}" or a reference with full-width braces or a full-width
-	// colon that a writer may take for a reference. "{{ secrets.NAME }}" and
-	// text in single braces are left out: other notations look like them.
-	lookAlikeRegex = regexp.MustCompile(`(?i)\\?(?:\{\{|\x{FF5B}\x{FF5B})\s*(?:secrets?\s*[:\x{FF1A}]|secret\s*\.)`)
+	// Text such as "{{ secret:NAME }}", "{{Secret:NAME}}", "{{secrets:NAME}}"
+	// or a reference with full-width braces or a full-width colon that a
+	// writer may take for a reference. Text without the colon, such as
+	// "{{ secret.NAME }}", and text in single braces are left out: template
+	// and shell notations look like them.
+	lookAlikeRegex = regexp.MustCompile(`(?i)\\?(?:\{\{|\x{FF5B}\x{FF5B})\s*secrets?\s*[:\x{FF1A}]`)
 	// A literal "\{{secret:" right after text that a path or an account name
 	// can end with before a backslash: a letter, a digit, a reference or one
 	// of \ . : _ - $, as in "DOMAIN\{{secret:user}}".

@@ -167,11 +167,11 @@ md2xls secrets check [-c CONFIG] [--secrets FILE] FILE.md ...
 **Limits**
 
 - Values inside images (PNG, SVG) are not replaced. A reference in the path or alt text of a Markdown image (`![alt](path)`) is an error.
-- Text that only resembles a reference, such as `{{ secret:NAME }}` (with spaces), `{{Secret:NAME}}`, or `{{secret.NAME}}`, is left as written, with a warning.
+- Text that only resembles a reference, such as `{{ secret:NAME }}` (with spaces) or `{{Secret:NAME}}`, is left as written, with a warning.
 - A document that contains the private-use characters U+E000 or U+E001, also written as character references such as `&#xE000;`, cannot use references or the backslash escape; md2xls reports an error.
 - A reference inside an HTML comment still needs a value, although comments are not written to Excel.
 - A value cannot directly follow a backslash, because the backslash makes the reference literal; md2xls warns when `\{{secret:` directly follows a letter, a digit, a reference, or one of `\` `.` `:` `_` `-` `$`. Text such as a Windows domain followed by a secret user name needs the backslash inside the value, written in single quotes.
-- `secrets check` looks for the value as written in the values file and as `md2xls reverse` writes it in a table cell (for example `|` as `\|`), in a blockquote, or in a diagram label. It does not find a value rewritten in any other way. When the values file has no value of four or more characters, it checks nothing and prints a warning.
+- `secrets check` looks for the value as written in the values file; as `md2xls reverse` writes it in a table cell (for example `|` as `\|`), in a blockquote, or in a diagram label; with only `|` escaped, as in a table cell typed by hand; and without the heading number or the list marker that `md2xls reverse` takes from its start. It does not find a value rewritten in any other way. When the values file has no value of four or more characters, it checks nothing and prints a warning.
 
 ### [Excel to Markdown](./docs/excel_to_markdown.md)
 
