@@ -104,17 +104,25 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 	if _, err := Load(filepath.Join(dir, "star.yml")); !strings.Contains(err.Error(), `starts with "*"`) {
 		t.Errorf("star.yml: got %q, want the reason", err)
 	}
+	// A file in another encoding, such as Shift_JIS, is named as the cause.
+	sjis := filepath.Join(dir, "sjis.yml")
+	if err := os.WriteFile(sjis, []byte("a: \x83\x70\x83\x58-0001\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(sjis); err == nil || !strings.Contains(err.Error(), "must be saved as UTF-8") {
+		t.Errorf("sjis.yml: got %v", err)
+	}
 	if _, err := Load(filepath.Join(dir, "missing.yml")); err == nil || !strings.Contains(err.Error(), "missing.yml") {
 		t.Errorf("missing file: got %v", err)
 	}
 }
 
 func TestLookAlikes(t *testing.T) {
-	text := "{{ secret:a }} is not one\n{{secret:a}} and \\{{secret:b}} are fine\n{{Secret:a}}\n{{ user.name }} and {{secrets}}\n\\{{ secret:a }} is not an escape\n{{secret :a}}\n{{secrets:a}}\n{{secret\uff1aa}}\n{{secret.a.b}}\n${{ secrets.TOKEN }} belongs to another tool"
+	text := "{{ secret:a }} is not one\n{{secret:a}} and \\{{secret:b}} are fine\n{{Secret:a}}\n{{ user.name }} and {{secrets}}\n\\{{ secret:a }} is not an escape\n{{secret :a}}\n{{secrets:a}}\n{{secret\uff1aa}}\n{{secret.a.b}}\n${{ secrets.TOKEN }} belongs to another tool\n\uff5b\uff5bsecret:a\uff5d\uff5d\n{secret: a} is a mapping"
 	// Only the exact "\{{secret:" is an escape; a backslash before other
 	// text that resembles a reference stays in the workbook, so it is reported.
-	if got := LookAlikes(text); !slices.Equal(got, []int{1, 3, 5, 6, 7, 8, 9}) {
-		t.Errorf("LookAlikes = %v, want [1 3 5 6 7 8 9]", got)
+	if got := LookAlikes(text); !slices.Equal(got, []int{1, 3, 5, 6, 7, 8, 9, 11}) {
+		t.Errorf("LookAlikes = %v, want [1 3 5 6 7 8 9 11]", got)
 	}
 }
 

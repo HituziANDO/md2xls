@@ -1175,10 +1175,10 @@ func TestSecretsCheckFindsValueWithoutHeadingNumber(t *testing.T) {
 func TestSecretValueInSheetName(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeFiles(t, map[string]string{
-		"values.yml": "host: Fake-Host-0001\n",
-		"doc.md":     "# T\n\ntext\n",
+		"values.yml": "host: Fake-Host-0001\nbullet: '\u2022 Fake-Bullet-0002'\n",
+		"doc.md":     "# T\n\n{{secret:bullet}}\n",
 	})
-	if err := runForward([]string{"-d", "doc.xlsx", "doc.md"}); err != nil {
+	if err := runForward([]string{"--secrets", "values.yml", "-d", "doc.xlsx", "doc.md"}); err != nil {
 		t.Fatal(err)
 	}
 	f, err := excelize.OpenFile("doc.xlsx")
@@ -1201,8 +1201,18 @@ func TestSecretValueInSheetName(t *testing.T) {
 	if !strings.Contains(stderr, `warning: the name of sheet 1 contains the value of secret "host"`) {
 		t.Errorf("the value in the sheet name was not reported: %q", stderr)
 	}
-	if strings.Contains(stderr, "Fake-Host-0001") {
-		t.Error("stderr contains the value")
+	// The path of the file holds the value, so the sheet number stands for it.
+	if !strings.Contains(stderr, `001_*.md:3: the value of secret "bullet" is still in the Markdown`) {
+		t.Errorf("the value left in the sheet was not reported: %q", strings.ReplaceAll(stderr, "Fake-Host-0001", "(value)"))
+	}
+	if strings.Contains(stderr, "Fake-") {
+		t.Error("stderr contains a value")
+	}
+
+	// An error that names the sheet would show the value.
+	err = runReverse([]string{"-s", "doc.xlsx", "-d", "none.md", "--sheet", "no Fake-Host-0001", "--secrets", "values.yml"})
+	if err == nil || strings.Contains(err.Error(), "Fake-") || !strings.Contains(err.Error(), `secret "host"`) {
+		t.Errorf("the error shows the value or does not name the secret: %v", strings.ReplaceAll(fmt.Sprint(err), "Fake-Host-0001", "(value)"))
 	}
 
 	// As a heading of several sheets in one file, the name is in the Markdown.
