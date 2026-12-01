@@ -48,10 +48,14 @@ var (
 	// placeholder stands for an escaped, literal "{{secret:".
 	placeholderRegex = regexp.MustCompile(placeholderWord + placeholderOpen + `([0-9]+)` + placeholderClose + placeholderWord + `|` + placeholderOpen + placeholderClose)
 	numberedRegex    = regexp.MustCompile(placeholderWord + placeholderOpen + `[0-9]+` + placeholderClose + placeholderWord)
-	// Text such as "{{ secret:NAME }}", "{{Secret:NAME}}", "{{secrets:NAME}}"
-	// or a reference with a full-width colon that a writer may take for a
-	// reference.
-	lookAlikeRegex = regexp.MustCompile(`(?i)\\?\{\{\s*secrets?\s*[:\x{FF1A}]`)
+	// Text such as "{{ secret:NAME }}", "{{Secret:NAME}}", "{{secrets:NAME}}",
+	// "{{secret.NAME}}" or a reference with a full-width colon that a writer
+	// may take for a reference. "{{ secrets.NAME }}" is left out: it is the
+	// notation of other tools.
+	lookAlikeRegex = regexp.MustCompile(`(?i)\\?\{\{\s*(?:secrets?\s*[:\x{FF1A}]|secret\s*\.)`)
+	// A literal "\{{secret:" right after a letter, a digit or a backslash, as
+	// in "DOMAIN\{{secret:user}}".
+	escapedAfterWordRegex = regexp.MustCompile(`[A-Za-z0-9\\]\\\{\{secret:`)
 	// The start of a yaml.v3 syntax error.
 	yamlErrorLine = regexp.MustCompile(`^yaml: line ([0-9]+):`)
 	// Excel stores text as XML: other control characters cannot be written,
@@ -111,6 +115,19 @@ func LookAlikes(text string) []int {
 				found = append(found, i+1)
 				break
 			}
+		}
+	}
+	return found
+}
+
+// EscapedAfterWord returns the lines where the escape "\{{secret:" directly
+// follows a letter, a digit or a backslash. The text is literal there, while
+// its writer may have meant a value after a backslash.
+func EscapedAfterWord(text string) []int {
+	var found []int
+	for i, line := range strings.Split(text, "\n") {
+		if escapedAfterWordRegex.MatchString(line) {
+			found = append(found, i+1)
 		}
 	}
 	return found
