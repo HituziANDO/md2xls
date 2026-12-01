@@ -92,9 +92,11 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 }
 
 func TestLookAlikes(t *testing.T) {
-	text := "{{ secret:a }} is not one\n{{secret:a}} and \\{{secret:b}} are fine\n{{Secret:a}}\n{{ user.name }} and {{secrets}}\n\\{{ secret:a }} is escaped\n{{secret :a}}"
-	if got := LookAlikes(text); !slices.Equal(got, []int{1, 3, 6}) {
-		t.Errorf("LookAlikes = %v, want [1 3 6]", got)
+	text := "{{ secret:a }} is not one\n{{secret:a}} and \\{{secret:b}} are fine\n{{Secret:a}}\n{{ user.name }} and {{secrets}}\n\\{{ secret:a }} is not an escape\n{{secret :a}}"
+	// Only the exact "\{{secret:" is an escape; a backslash before other
+	// text that resembles a reference stays in the workbook, so it is reported.
+	if got := LookAlikes(text); !slices.Equal(got, []int{1, 3, 5, 6}) {
+		t.Errorf("LookAlikes = %v, want [1 3 5 6]", got)
 	}
 }
 

@@ -98,12 +98,13 @@ func Reference(name string) string {
 }
 
 // LookAlikes returns the lines with text that resembles a reference but is
-// not one, such as "{{ secret:NAME }}". Such text is left as written.
+// not one, such as "{{ secret:NAME }}". Such text is left as written, with
+// the backslash when one precedes it: only the exact "\{{secret:" is an escape.
 func LookAlikes(text string) []int {
 	var found []int
 	for i, line := range strings.Split(text, "\n") {
 		for _, m := range lookAlikeRegex.FindAllString(line, -1) {
-			if m != refPrefix && !strings.HasPrefix(m, `\`) {
+			if m != refPrefix && m != EscapedPrefix {
 				found = append(found, i+1)
 				break
 			}
