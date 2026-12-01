@@ -525,8 +525,15 @@ func runReverse(args []string) error {
 	r := reader.New(cfg, outputDir)
 	sheets, err := r.ReadSheets(cfg.Reverse.Src)
 	if err != nil {
+		if reverser != nil {
+			// The error can name a sheet, and a sheet name can hold a value.
+			if found := reverser.Find(err.Error()); len(found) > 0 {
+				return fmt.Errorf("read Excel file %q: the error is not shown because it contains the value of secret %q", cfg.Reverse.Src, found[0].Name)
+			}
+		}
 		return fmt.Errorf("read Excel file %q: %w", cfg.Reverse.Src, err)
 	}
+	valueInName := map[int]bool{} // by sheet number
 	for _, sheet := range sheets {
 		if reverser == nil {
 			secrets.MarkLiterals(sheet.Components)
@@ -544,6 +551,7 @@ func runReverse(args []string) error {
 			}
 		}
 		sort.Strings(inName)
+		valueInName[sheet.Number] = len(inName) > 0
 		for _, name := range inName {
 			fmt.Fprintf(os.Stderr, "warning: the name of sheet %d contains the value of secret %q, and so does the name of its file; sheet names are not rewritten\n", sheet.Number, name)
 		}
@@ -567,7 +575,15 @@ func runReverse(args []string) error {
 			}, sheet.Name)
 			path := filepath.Join(outputDir, fmt.Sprintf("%03d_%s.md", sheet.Number, name))
 			markdown := secrets.EscapeLiterals(w.Write(sheet.Components))
-			if err := writeMarkdown(path, markdown); err != nil {
+			err := writeMarkdown(path, markdown)
+			if valueInName[sheet.Number] {
+				// The path holds the value, so messages give the number only.
+				path = filepath.Join(outputDir, fmt.Sprintf("%03d_*.md", sheet.Number))
+				if err != nil {
+					err = fmt.Errorf("write Markdown file %q failed", path)
+				}
+			}
+			if err != nil {
 				return err
 			}
 			reportLeft(path, markdown)

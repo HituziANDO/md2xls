@@ -49,10 +49,10 @@ var (
 	placeholderRegex = regexp.MustCompile(placeholderWord + placeholderOpen + `([0-9]+)` + placeholderClose + placeholderWord + `|` + placeholderOpen + placeholderClose)
 	numberedRegex    = regexp.MustCompile(placeholderWord + placeholderOpen + `[0-9]+` + placeholderClose + placeholderWord)
 	// Text such as "{{ secret:NAME }}", "{{Secret:NAME}}", "{{secrets:NAME}}",
-	// "{{secret.NAME}}" or a reference with a full-width colon that a writer
-	// may take for a reference. "{{ secrets.NAME }}" is left out: it is the
-	// notation of other tools.
-	lookAlikeRegex = regexp.MustCompile(`(?i)\\?\{\{\s*(?:secrets?\s*[:\x{FF1A}]|secret\s*\.)`)
+	// "{{secret.NAME}}" or a reference with full-width braces or a full-width
+	// colon that a writer may take for a reference. "{{ secrets.NAME }}" and
+	// text in single braces are left out: other notations look like them.
+	lookAlikeRegex = regexp.MustCompile(`(?i)\\?(?:\{\{|\x{FF5B}\x{FF5B})\s*(?:secrets?\s*[:\x{FF1A}]|secret\s*\.)`)
 	// A literal "\{{secret:" right after a letter, a digit or a backslash, as
 	// in "DOMAIN\{{secret:user}}".
 	escapedAfterWordRegex = regexp.MustCompile(`[A-Za-z0-9\\]\\\{\{secret:`)
@@ -387,6 +387,10 @@ func Load(path string) (*Store, error) {
 	if bytes.HasPrefix(data, []byte{0xFF, 0xFE}) || bytes.HasPrefix(data, []byte{0xFE, 0xFF}) {
 		// The check of how a value is written reads the file as UTF-8.
 		return nil, fmt.Errorf("secrets file %q must be saved as UTF-8, not as UTF-16", path)
+	}
+	if !utf8.Valid(data) {
+		// For example Shift_JIS, which the YAML parser rejects without a reason.
+		return nil, fmt.Errorf("secrets file %q must be saved as UTF-8", path)
 	}
 	var doc yaml.Node
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
