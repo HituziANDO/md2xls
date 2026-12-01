@@ -73,6 +73,8 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 		"tag12.yml":     "a: &x ! " + fake + "\nb: *x\n",
 		"tag13.yml":     "a: &x\t!  " + fake + "\nb: *x\n",
 		"star.yml":      "a: one-value\nb: *" + fake + "\n",
+		"tag14.yml":     "a: &x\n  ! " + fake + "\nb: *x\n",
+		"tag15.yml":     "a: &x # note\n\n  ! " + fake + "\nb: *x\n",
 	} {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {

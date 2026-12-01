@@ -521,6 +521,17 @@ func runReverse(args []string) error {
 			continue
 		}
 		reverser.ReplaceComponents(sheet.Components)
+		// Sheet names become headings and file names and are not rewritten.
+		var inName []string
+		for _, m := range reverser.Find(sheet.Name) {
+			if !slices.Contains(inName, m.Name) {
+				inName = append(inName, m.Name)
+			}
+		}
+		sort.Strings(inName)
+		for _, name := range inName {
+			fmt.Fprintf(os.Stderr, "warning: the name of sheet %d contains the value of secret %q; sheet names are not rewritten\n", sheet.Number, name)
+		}
 		for _, w := range svgSecretWarnings(reverser, sheet.Components, outputDir) {
 			fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 		}
@@ -625,6 +636,11 @@ func runSecrets(args []string) error {
 	}
 	if fs.NArg() == 0 {
 		return fmt.Errorf("%s", usage)
+	}
+	// The flag package stops reading options at the first file name, so an
+	// option written after it would be taken for a file.
+	if slices.ContainsFunc(fs.Args(), func(arg string) bool { return strings.HasPrefix(arg, "-") }) {
+		return fmt.Errorf("write the options before the files\n%s", usage)
 	}
 	if secretsPath == "" {
 		cfg, err := config.Load(cfgPath)
