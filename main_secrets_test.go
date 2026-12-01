@@ -1204,6 +1204,17 @@ func TestSecretValueInSheetName(t *testing.T) {
 	if strings.Contains(stderr, "Fake-Host-0001") {
 		t.Error("stderr contains the value")
 	}
+
+	// The name of the only sheet is not written to a single Markdown file.
+	_, stderr = capture(t, func() {
+		err = runReverse([]string{"-s", "doc.xlsx", "-d", "one.md", "--secrets", "values.yml"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stderr, "the name of sheet") {
+		t.Errorf("a sheet name that is not written was reported: %q", stderr)
+	}
 }
 
 // The flag package stops reading options at the first file name.
@@ -1213,5 +1224,35 @@ func TestSecretsCheckRejectsOptionsAfterFiles(t *testing.T) {
 	err := runSecrets([]string{"check", "doc.md", "--secrets", "values.yml"})
 	if err == nil || !strings.Contains(err.Error(), "before the files") {
 		t.Errorf("got %v, want an error about the order of the arguments", err)
+	}
+
+	// After "--", a name that starts with "-" is a file.
+	writeFiles(t, map[string]string{"-d.md": "at Fake-Host-0001\n"})
+	stdout, _ := capture(t, func() { err = runSecrets([]string{"check", "--secrets", "values.yml", "--", "-d.md"}) })
+	if err == nil || stdout != "-d.md:1: host\n" {
+		t.Errorf("the file after \"--\" was not checked: %v, %q", err, stdout)
+	}
+}
+
+// "md2xls reverse" reads a paragraph that starts like a list item as one and
+// writes its own marker, so the value loses its beginning.
+func TestSecretsCheckFindsValueWithoutListMarker(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFiles(t, map[string]string{
+		"values.yml": "bullet: '\u2022 Fake-Bullet-0001'\ndone: '\u2611 Fake-Check-0002'\nopen: '\u2610 Fake-Box-0003'\ndeep: '    3. Fake-Indent-0004'\n",
+		"doc.md":     "# T\n\n{{secret:bullet}}\n\ntext\n\n{{secret:done}}\n\ntext\n\n{{secret:open}}\n\ntext\n\n{{secret:deep}}\n",
+	})
+	if err := runForward([]string{"--secrets", "values.yml", "-d", "doc.xlsx", "doc.md"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runReverse([]string{"-s", "doc.xlsx", "-d", "back.md", "--secrets", "values.yml"}); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	stdout, _ := capture(t, func() { err = runSecrets([]string{"check", "--secrets", "values.yml", "back.md"}) })
+	for _, name := range []string{"bullet", "done", "open", "deep"} {
+		if err == nil || !strings.Contains(stdout, ": "+name+"\n") {
+			t.Errorf("the value of %q without its list marker was not found: %q", name, stdout)
+		}
 	}
 }

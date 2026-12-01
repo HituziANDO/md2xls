@@ -521,11 +521,14 @@ func runReverse(args []string) error {
 			continue
 		}
 		reverser.ReplaceComponents(sheet.Components)
-		// Sheet names become headings and file names and are not rewritten.
+		// Sheet names are not rewritten. They become the file names of split
+		// sheets and the headings of several sheets in one file.
 		var inName []string
-		for _, m := range reverser.Find(sheet.Name) {
-			if !slices.Contains(inName, m.Name) {
-				inName = append(inName, m.Name)
+		if cfg.Reverse.SplitSheets || len(sheets) > 1 {
+			for _, m := range reverser.Find(sheet.Name) {
+				if !slices.Contains(inName, m.Name) {
+					inName = append(inName, m.Name)
+				}
 			}
 		}
 		sort.Strings(inName)
@@ -638,8 +641,10 @@ func runSecrets(args []string) error {
 		return fmt.Errorf("%s", usage)
 	}
 	// The flag package stops reading options at the first file name, so an
-	// option written after it would be taken for a file.
-	if slices.ContainsFunc(fs.Args(), func(arg string) bool { return strings.HasPrefix(arg, "-") }) {
+	// option written after it would be taken for a file. After "--", a name
+	// that starts with "-" is a file.
+	read := len(args) - fs.NArg()
+	if args[read-1] != "--" && slices.ContainsFunc(fs.Args(), func(arg string) bool { return strings.HasPrefix(arg, "-") }) {
 		return fmt.Errorf("write the options before the files\n%s", usage)
 	}
 	if secretsPath == "" {
@@ -665,8 +670,8 @@ func runSecrets(args []string) error {
 	// "md2xls reverse" escapes characters such as | in table cells, writes a
 	// line break in a table cell's inline code as &#10;, escapes characters
 	// such as & in the Mermaid labels made from shapes, starts every line of a
-	// blockquote with "> ", and removes the heading number that a value at the
-	// start of a heading can read like.
+	// blockquote with "> ", and removes the heading number or the list marker
+	// that the start of a value can read like.
 	reverser.AddForm(writer.EscapeTableCell)
 	reverser.AddForm(func(value string) string {
 		return strings.ReplaceAll(writer.EscapeTableCell(value), "<br>", "&#10;")
@@ -674,6 +679,7 @@ func runSecrets(args []string) error {
 	reverser.AddForm(reader.EscapeMermaidLabel)
 	reverser.AddForm(func(value string) string { return strings.ReplaceAll(value, "\n", "\n> ") })
 	reverser.AddForm(reader.WithoutHeadingNumber)
+	reverser.AddForm(reader.WithoutListPrefix)
 
 	found := 0
 	for _, file := range fs.Args() {
