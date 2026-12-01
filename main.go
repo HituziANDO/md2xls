@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -163,8 +164,8 @@ func parseSources(cfg config.Config, mask bool) ([][]parser.Component, error) {
 		for _, line := range secrets.LookAlikes(string(data)) {
 			fmt.Fprintf(os.Stderr, "warning: %s:%d: text such as \"{{ secret:\" is not a secret reference and is left as written; a reference is {{secret:NAME}}, in lower case and without spaces\n", source, line)
 		}
-		for _, line := range secrets.EscapedAfterWord(string(data)) {
-			fmt.Fprintf(os.Stderr, "warning: %s:%d: \"\\{{secret:\" after a letter, a digit or a backslash is literal text, not a reference; to fill in a value there, put the backslash in the value\n", source, line)
+		for _, line := range secrets.EscapedAfterText(string(data)) {
+			fmt.Fprintf(os.Stderr, "warning: %s:%d: \"\\{{secret:\" directly after other text is literal text, not a reference; to fill in a value after a backslash, put the backslash in the value\n", source, line)
 		}
 		for _, line := range malformed {
 			problems = append(problems, fmt.Sprintf("%s:%d: malformed secret reference (expected {{secret:NAME}} with ASCII letters, digits, '.', '_' or '-')", source, line))
@@ -498,6 +499,8 @@ func runReverse(args []string) error {
 	var reverser *secrets.Reverser
 	// Reports the values that stay in the written Markdown.
 	reportLeft := func(path, markdown string) {}
+	// Finds the values in the text of an error.
+	inError := func(text string) []secrets.Match { return nil }
 	if cfg.Secrets != "" {
 		store, err := secrets.Load(cfg.Secrets)
 		if err != nil {
@@ -505,6 +508,14 @@ func runReverse(args []string) error {
 		}
 		left, _ := store.Reverser()
 		addMarkdownForms(left)
+		// An error quotes a sheet name with %q, which rewrites characters
+		// such as ".
+		quoted, _ := store.Reverser()
+		quoted.AddForm(func(value string) string {
+			q := strconv.Quote(value)
+			return q[1 : len(q)-1]
+		})
+		inError = quoted.Find
 		reportLeft = func(path, markdown string) {
 			for _, m := range left.Find(store.MaskReferences(markdown)) {
 				fmt.Fprintf(os.Stderr, "warning: %s:%d: the value of secret %q is still in the Markdown\n", path, 1+strings.Count(markdown[:m.Start], "\n"), m.Name)
@@ -525,11 +536,9 @@ func runReverse(args []string) error {
 	r := reader.New(cfg, outputDir)
 	sheets, err := r.ReadSheets(cfg.Reverse.Src)
 	if err != nil {
-		if reverser != nil {
-			// The error can name a sheet, and a sheet name can hold a value.
-			if found := reverser.Find(err.Error()); len(found) > 0 {
-				return fmt.Errorf("read Excel file %q: the error is not shown because it contains the value of secret %q", cfg.Reverse.Src, found[0].Name)
-			}
+		// The error can name a sheet, and a sheet name can hold a value.
+		if found := inError(err.Error()); len(found) > 0 {
+			return fmt.Errorf("read Excel file %q: the error is not shown because it contains the value of secret %q", cfg.Reverse.Src, found[0].Name)
 		}
 		return fmt.Errorf("read Excel file %q: %w", cfg.Reverse.Src, err)
 	}

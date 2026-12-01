@@ -126,10 +126,20 @@ func TestLookAlikes(t *testing.T) {
 	}
 }
 
-func TestEscapedAfterWord(t *testing.T) {
-	text := "CORP\\{{secret:user}} is literal\nwrite `\\{{secret:NAME}}` or \\{{secret:NAME}}\nCORP\\\\{{secret:user}}\n9\\{{secret:a}} and CORP\\ {{secret:a}}"
-	if got := EscapedAfterWord(text); !slices.Equal(got, []int{1, 3, 4}) {
-		t.Errorf("EscapedAfterWord = %v, want [1 3 4]", got)
+func TestEscapedAfterText(t *testing.T) {
+	lines := []string{
+		`CORP\{{secret:user}} is literal`,
+		"write `\\{{secret:NAME}}` or \\{{secret:NAME}}",
+		`CORP\\{{secret:user}}`,
+		`9\{{secret:a}} and CORP\ {{secret:a}}`,
+		`{{secret:domain}}\{{secret:user}}`,
+		`.\{{secret:user}} and (\{{secret:NAME}})`,
+		`C:\{{secret:dir}}\conf`,
+		"\u53c2\u7167\u306f\\{{secret:NAME}}\u3068\u66f8\u304f",
+		`my_dom-\{{secret:a}} or share$\{{secret:a}}`,
+	}
+	if got := EscapedAfterText(strings.Join(lines, "\n")); !slices.Equal(got, []int{1, 3, 4, 5, 6, 7, 9}) {
+		t.Errorf("EscapedAfterText = %v, want [1 3 4 5 6 7 9]", got)
 	}
 }
 

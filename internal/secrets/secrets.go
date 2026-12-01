@@ -53,9 +53,10 @@ var (
 	// colon that a writer may take for a reference. "{{ secrets.NAME }}" and
 	// text in single braces are left out: other notations look like them.
 	lookAlikeRegex = regexp.MustCompile(`(?i)\\?(?:\{\{|\x{FF5B}\x{FF5B})\s*(?:secrets?\s*[:\x{FF1A}]|secret\s*\.)`)
-	// A literal "\{{secret:" right after a letter, a digit or a backslash, as
-	// in "DOMAIN\{{secret:user}}".
-	escapedAfterWordRegex = regexp.MustCompile(`[A-Za-z0-9\\]\\\{\{secret:`)
+	// A literal "\{{secret:" right after text that a path or an account name
+	// can end with before a backslash: a letter, a digit, a reference or one
+	// of \ . : _ - $, as in "DOMAIN\{{secret:user}}".
+	escapedAfterTextRegex = regexp.MustCompile(`[A-Za-z0-9\\.:_$}-]\\\{\{secret:`)
 	// The start of a yaml.v3 syntax error.
 	yamlErrorLine = regexp.MustCompile(`^yaml: line ([0-9]+):`)
 	// Excel stores text as XML: other control characters cannot be written,
@@ -120,13 +121,13 @@ func LookAlikes(text string) []int {
 	return found
 }
 
-// EscapedAfterWord returns the lines where the escape "\{{secret:" directly
-// follows a letter, a digit or a backslash. The text is literal there, while
-// its writer may have meant a value after a backslash.
-func EscapedAfterWord(text string) []int {
+// EscapedAfterText returns the lines where the escape "\{{secret:" directly
+// follows a letter, a digit, a reference or one of \ . : _ - $. The text is
+// literal there, while its writer may have meant a value after a backslash.
+func EscapedAfterText(text string) []int {
 	var found []int
 	for i, line := range strings.Split(text, "\n") {
-		if escapedAfterWordRegex.MatchString(line) {
+		if escapedAfterTextRegex.MatchString(line) {
 			found = append(found, i+1)
 		}
 	}
