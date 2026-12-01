@@ -676,6 +676,8 @@ func addMarkdownForms(reverser *secrets.Reverser) {
 	reverser.AddForm(func(value string) string {
 		return strings.ReplaceAll(writer.EscapeTableCell(value), "<br>", "&#10;")
 	})
+	// In a table cell typed by hand, | is the one character that needs an escape.
+	reverser.AddForm(func(value string) string { return strings.ReplaceAll(value, "|", `\|`) })
 	reverser.AddForm(reader.EscapeMermaidLabel)
 	reverser.AddForm(func(value string) string { return strings.ReplaceAll(value, "\n", "\n> ") })
 	reverser.AddForm(reader.WithoutHeadingNumber)
