@@ -135,7 +135,7 @@ Keep passwords and other secret values out of the Markdown: write a name in the 
 ```yaml
 # secrets.yml (not committed)
 smtp:
-  password: "Example|Pass*word"
+  password: 'Example|Pass*word'
 ```
 
 ```sh
@@ -143,7 +143,7 @@ md2xls --secrets secrets.yml -s design.md -d design.xlsx
 ```
 
 - **Reference:** `{{secret:NAME}}`. `NAME` may contain ASCII letters (`A`-`Z`, `a`-`z`), digits, `.`, `_`, and `-`. References work in headings, paragraphs, table cells, lists, blockquotes, code blocks, and inline code, several per line. Other `{{ ... }}` text such as `{{ user.name }}` is left as written.
-- **Values file:** A single YAML document of strings and nested mappings (a list or a merge key `<<` is an error). Nested keys are joined with `.`, so `password` under `smtp` is `smtp.password`. Every value is used as the text written in the file (`0123` stays `0123`). Put a value in quotes when it starts with `{`, `!`, or `&`, or contains a space followed by `#`; without them, YAML reads these as a nested mapping, a tag, an anchor, or a comment. Names that a document does not reference are ignored, so one file can serve several documents.
+- **Values file:** A single YAML document of strings and nested mappings (a list or a merge key `<<` is an error). Nested keys are joined with `.`, so `password` under `smtp` is `smtp.password`. Every value is used as the text written in the file (`0123` stays `0123`). Put a value in quotes when it starts with `{`, `!`, or `&`, or contains a space or a tab followed by `#`; without them, YAML reads these as a nested mapping, a tag, an anchor, or a comment. Use single quotes: inside double quotes, YAML reads a backslash as an escape (`"CORP\tanaka"` holds a tab), while `'CORP\tanaka'` is the text as written. The file must be saved as UTF-8. Names that a document does not reference are ignored, so one file can serve several documents.
 - **Where to set it:** `--secrets FILE`, or `secrets: FILE` in `.m2x.yml`. The flag takes precedence.
 - **Literal text:** A backslash keeps the text as written: `\{{secret:NAME}}` produces the text `{{secret:NAME}}` in Excel, without the backslash. Use it in a document that explains the notation itself.
 - **Output:** The value reaches the cell unchanged. Characters such as `|`, `*`, `_`, `` ` ``, `<`, and `&` are not read as Markdown, and a value starting with `=` is stored as text, not as a formula. Text that touches a reference is read as if the reference were a word, whatever characters the value starts or ends with: the `_` in `{{secret:a}}_{{secret:b}}` is kept and does not start italics. Wrapping and table column widths use the value. The Markdown with values exists only in memory.
@@ -170,7 +170,7 @@ md2xls secrets check [-c CONFIG] [--secrets FILE] FILE.md ...
 - Text that only resembles a reference, such as `{{ secret:NAME }}` (with spaces) or `{{Secret:NAME}}`, is left as written, with a warning.
 - A document that contains the private-use characters U+E000 or U+E001, also written as character references such as `&#xE000;`, cannot use references or the backslash escape; md2xls reports an error.
 - A reference inside an HTML comment still needs a value, although comments are not written to Excel.
-- A value cannot directly follow a backslash, because the backslash makes the reference literal. Text such as a Windows domain followed by a secret user name needs the backslash inside the value.
+- A value cannot directly follow a backslash, because the backslash makes the reference literal. Text such as a Windows domain followed by a secret user name needs the backslash inside the value, written in single quotes.
 - `secrets check` looks for the value as written in the values file and as `md2xls reverse` writes it in a table cell (for example `|` as `\|`), in a blockquote, or in a diagram label. It does not find a value rewritten in any other way. When the values file has no value of four or more characters, it checks nothing and prints a warning.
 
 ### [Excel to Markdown](./docs/excel_to_markdown.md)
