@@ -351,6 +351,10 @@ func Load(path string) (*Store, error) {
 		}
 		return nil, fmt.Errorf("secrets file %q %s", path, reason)
 	}
+	if bytes.HasPrefix(data, []byte{0xFF, 0xFE}) || bytes.HasPrefix(data, []byte{0xFE, 0xFF}) {
+		// The check of how a value is written reads the file as UTF-8.
+		return nil, fmt.Errorf("secrets file %q must be saved as UTF-8, not as UTF-16", path)
+	}
 	var doc yaml.Node
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	if err := decoder.Decode(&doc); err != nil && err != io.EOF {
@@ -383,13 +387,16 @@ func Load(path string) (*Store, error) {
 	if root.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("secrets file %q must be a YAML mapping of names to values", path)
 	}
-	src := &source{lines: strings.Split(string(data), "\n"), aliased: map[*yaml.Node]bool{}}
+	src := &source{lines: yamlLineBreak.Split(string(data), -1), aliased: map[*yaml.Node]bool{}}
 	aliasTargets(&doc, src.aliased)
 	if err := store.flatten(root, "", 0, src); err != nil {
 		return nil, fmt.Errorf("secrets file %q: %w", path, err)
 	}
 	return store, nil
 }
+
+// yamlLineBreak matches what the YAML parser counts as the end of a line.
+var yamlLineBreak = regexp.MustCompile("\r\n|[\r\n\u0085\u2028\u2029]")
 
 // source is what flatten needs to know about the values file besides the
 // mapping it reads.

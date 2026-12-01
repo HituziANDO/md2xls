@@ -62,6 +62,12 @@ func TestLoadErrorsOmitContent(t *testing.T) {
 		"tag5.yml":      "\uFEFFキー: ! " + fake + "\n",
 		"tag6.yml":      "a:\r\n  b: !\r\n    " + fake + "\r\n",
 		"tag7.yml":      "{\"a\": ! " + fake + "}\n",
+		"tag8.yml":      "x: y\ra: ! " + fake + "\r",
+		"tag9.yml":      "x: \"p\u2028q\"\na: ! " + fake + "\n",
+		"tag10.yml":     "x: \"p\u0085q\"\na: ! " + fake + "\n",
+		"tag11.yml":     "x: \"p\u2029q\"\na: ! " + fake + "\n",
+		"utf16.yml":     "\xFF\xFEa\x00:\x00 \x00F\x00a\x00k\x00e\x00\n\x00",
+		"utf16be.yml":   "\xFE\xFF\x00a\x00:\x00 \x00F\x00a\x00k\x00e\x00\n",
 		"anchor.yml":    "a: &" + fake + " two-words\n",
 	} {
 		path := filepath.Join(dir, name)
