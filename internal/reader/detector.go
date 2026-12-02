@@ -35,6 +35,12 @@ const rowHeightTolerance = 2.0
 // optionally preceded by groups of 4 spaces for indentation.
 var listPrefixPattern = regexp.MustCompile(`^(?:    )*(?:• |☑ |☐ |\d+\. )`)
 
+// WithoutListPrefix returns text without the list prefix it starts with, as
+// the text of a list item is read.
+func WithoutListPrefix(text string) string {
+	return listPrefixPattern.ReplaceAllString(text, "")
+}
+
 // Detect returns the ComponentType for the given cell information.
 // Detection is based solely on cell-level style (not rich text attributes).
 func Detect(info CellInfo, cfg config.Config) parser.ComponentType {
