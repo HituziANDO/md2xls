@@ -524,6 +524,15 @@ var (
 	h4NumberPattern = regexp.MustCompile(`^\d+\.\d+\.\d+\.\d+\. `)
 )
 
+// A heading number of any level.
+var headingNumberPattern = regexp.MustCompile(`^\d+(\.\d+){0,3}\. `)
+
+// WithoutHeadingNumber returns text without the heading number it starts
+// with, as a heading is read when heading numbers are stripped.
+func WithoutHeadingNumber(text string) string {
+	return headingNumberPattern.ReplaceAllString(text, "")
+}
+
 func (r *Reader) stripH1Number(text string) string {
 	if r.stripHeadingNumber() {
 		return h1NumberPattern.ReplaceAllString(text, "")
