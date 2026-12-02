@@ -38,6 +38,10 @@ goreleaser build --snapshot --clean
 
 Linux、macOS、Windows（amd64/arm64）向けのビルド済みバイナリは[Releases](https://github.com/HituziANDO/md2xls/releases)ページから入手できます。
 
+### AIエージェント用スキル
+
+Claude CodeなどのAIコーディングエージェントにmd2xlsを使わせるには、[`skills/md2xls/SKILL.md`](../skills/md2xls/SKILL.md) をエージェントのスキル用ディレクトリにコピーしてください（Claude Codeなら `~/.claude/skills/md2xls/SKILL.md`）。
+
 ## 使い方
 
 ### プロジェクトの初期化
