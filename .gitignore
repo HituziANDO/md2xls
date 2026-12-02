@@ -18,7 +18,7 @@
 dst
 tmp
 dist/
-md2xls
+/md2xls
 .claude/settings.local.json
 .codex
 README.xlsx
