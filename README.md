@@ -38,6 +38,10 @@ goreleaser build --snapshot --clean
 
 Pre-built binaries for Linux, macOS, and Windows (amd64/arm64) are available from the [Releases](https://github.com/HituziANDO/md2xls/releases) page.
 
+### Agent skill
+
+To let an AI coding agent such as Claude Code use md2xls, copy [`skills/md2xls/SKILL.md`](./skills/md2xls/SKILL.md) into the agent's skills directory (for Claude Code, `~/.claude/skills/md2xls/SKILL.md`).
+
 ## Usage
 
 ### Initialize a project
