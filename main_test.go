@@ -347,10 +347,92 @@ func TestReverseCellBold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "# Sheet1\n\n**集計の条件**\n\n- **条件**\n\n# Grid\n\n**集計の条件**\n\n" +
+	// In a grid, the bold cell above the indented table is its heading.
+	want := "# Sheet1\n\n**集計の条件**\n\n- **条件**\n\n# Grid\n\n## 集計の条件\n\n" +
 		"| **項目** | 説明 |\n| --- | --- |\n| 集計の条件 | 一部**強調**のみ |\n| **0042** |  |\n"
 	if string(md) != want {
 		t.Fatalf("unexpected Markdown:\n%s", md)
+	}
+}
+
+func TestReverseGridHeadings(t *testing.T) {
+	t.Chdir(t.TempDir())
+	f := excelize.NewFile()
+	defer f.Close()
+	style := func(s *excelize.Style) int {
+		t.Helper()
+		id, err := f.NewStyle(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	bold := style(&excelize.Style{Font: &excelize.Font{Bold: true}})
+	var boxed []excelize.Border
+	for _, side := range []string{"left", "right", "top", "bottom"} {
+		boxed = append(boxed, excelize.Border{Type: side, Style: 1, Color: "000000"})
+	}
+	boldBoxed := style(&excelize.Style{Font: &excelize.Font{Bold: true}, Border: boxed})
+	for _, c := range []struct {
+		cell  string
+		value string
+		style int
+	}{
+		{"A1", "利用案内", 0}, // not bold, so not a heading
+		{"B2", "貸出", bold},
+		{"C3", "冊数", 0}, {"E3", "10冊", 0},
+		{"C4", "期間", 0}, {"E4", "2週間", 0},
+		{"B6", "返却", bold},
+		{"C7", "場所", 0}, {"E7", "カウンター", 0},
+		{"C8", "時間外", 0}, {"E8", "返却ポスト", 0},
+		{"B9", "1. 延滞", bold}, // ends the table above without a blank row
+		{"C10", "連絡", bold},   // one column further right
+		{"D11", "メールで通知", 0},
+		{"B13", "館内図", bold}, // a picture follows after blank rows
+		{"B17", "注意", bold},  // followed by text in the same column
+		{"B18", "飲食は禁止", 0},
+		{"C21", "値", 0},
+		{"B23", "枠付き", boldBoxed},
+		{"C24", "値", 0},
+	} {
+		if err := f.SetCellValue("Sheet1", c.cell, c.value); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetCellStyle("Sheet1", c.cell, c.cell, c.style); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.SetCellRichText("Sheet1", "B20", []excelize.RichTextRun{
+		{Text: "一部"}, {Text: "強調", Font: &excelize.Font{Bold: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.AddPictureFromBytes("Sheet1", "C15", &excelize.Picture{Extension: ".png", File: picture.Bytes()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SaveAs("guide.xlsx"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runReverse([]string{"-s", "guide.xlsx", "-d", "guide.md"}); err != nil {
+		t.Fatal(err)
+	}
+	md, err := os.ReadFile("guide.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each heading ends the table above it, so both tables start at their
+	// first item column instead of at the columns of the headings.
+	want := "利用案内\n\n## 貸出\n\n| 冊数 | 10冊 |\n| --- | --- |\n| 期間 | 2週間 |\n\n" +
+		"## 返却\n\n| 場所 | カウンター |\n| --- | --- |\n| 時間外 | 返却ポスト |\n\n" +
+		"## 延滞\n\n### 連絡\n\nメールで通知\n\n## 館内図\n\n![](images/image_001.png)\n\n" +
+		"**注意**\n\n飲食は禁止\n\n| 一部**強調** |  |\n| --- | --- |\n|  | 値 |\n\n" +
+		"| **枠付き** |  |\n| --- | --- |\n|  | 値 |\n"
+	if string(md) != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", md, want)
 	}
 }
 

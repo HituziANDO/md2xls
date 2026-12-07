@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -189,6 +190,12 @@ func (r *Reader) readSheet(f *excelize.File, sheet string, imageNumber *int, lay
 			}
 			layouts = append(layouts, images...)
 		}
+		headings, err := r.gridHeadings(f, sheet, rows, layouts, rowBlocks, styleCache)
+		if err != nil {
+			return nil, err
+		}
+		// A heading row ends the table above it.
+		maps.Copy(rowBlocks, headings)
 		return gridBlocks(f, sheet, rows, layouts, rowBlocks)
 	}
 	// Empty styled rows (for example a horizontal rule) can follow the final value.
