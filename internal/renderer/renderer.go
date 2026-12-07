@@ -387,7 +387,8 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 	if oriH > 409 {
 		scale = 409 / oriH
 	}
-	w, h := oriW*scale, oriH*scale
+	// Rounding can put oriH*scale just over 409 (529 px gives 409.00000000000006), which SetRowHeight rejects.
+	w, h := oriW*scale, min(oriH*scale, excelize.MaxRowHeight)
 	if err := f.SetRowHeight(sheetName, row, h); err != nil {
 		return row, tmpDir, fmt.Errorf("set row height: %w", err)
 	}
