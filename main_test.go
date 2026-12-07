@@ -347,10 +347,175 @@ func TestReverseCellBold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "# Sheet1\n\n**集計の条件**\n\n- **条件**\n\n# Grid\n\n**集計の条件**\n\n" +
+	// In a grid, the bold cell above the indented table is its heading.
+	want := "# Sheet1\n\n**集計の条件**\n\n- **条件**\n\n# Grid\n\n## 集計の条件\n\n" +
 		"| **項目** | 説明 |\n| --- | --- |\n| 集計の条件 | 一部**強調**のみ |\n| **0042** |  |\n"
 	if string(md) != want {
 		t.Fatalf("unexpected Markdown:\n%s", md)
+	}
+}
+
+func TestReverseGridHeadings(t *testing.T) {
+	t.Chdir(t.TempDir())
+	f := excelize.NewFile()
+	defer f.Close()
+	style := func(s *excelize.Style) int {
+		t.Helper()
+		id, err := f.NewStyle(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	bold := style(&excelize.Style{Font: &excelize.Font{Bold: true}})
+	var boxed []excelize.Border
+	for _, side := range []string{"left", "right", "top", "bottom"} {
+		boxed = append(boxed, excelize.Border{Type: side, Style: 1, Color: "000000"})
+	}
+	boldBoxed := style(&excelize.Style{Font: &excelize.Font{Bold: true}, Border: boxed})
+	for _, c := range []struct {
+		cell  string
+		value string
+		style int
+	}{
+		{"A1", "利用案内", 0}, // not bold, so not a heading
+		{"B2", "貸出", bold},
+		{"C3", "冊数", 0}, {"E3", "10冊", 0},
+		{"C4", "期間", 0}, {"E4", "2週間", 0},
+		{"B6", "返却", bold},
+		{"C7", "場所", 0}, {"E7", "カウンター", 0},
+		{"C8", "時間外", 0}, {"E8", "返却ポスト", 0},
+		{"B9", "1. 延滞", bold}, // ends the table above without a blank row
+		{"C10", "連絡", bold},   // one column further right
+		{"D11", "メールで通知", 0},
+		{"B13", "館内図", bold}, // a picture follows after blank rows
+		{"B17", "注意", bold},  // followed by text in the same column
+		{"B18", "飲食は禁止", 0},
+		{"C21", "値", 0},
+		{"B23", "枠付き", boldBoxed},
+		{"C24", "値", 0},
+		// Bold group labels inside a borderless table stay in the table.
+		{"B26", "区分", 0}, {"C26", "項目", 0}, {"D26", "上限", 0},
+		{"B27", "一般", bold},
+		{"C28", "冊数", 0}, {"D28", "10冊", 0},
+		{"B29", "学生", bold},
+		{"C30", "冊数", 0}, {"D30", "15冊", 0},
+		// So does a bold subtotal right below a table.
+		{"B32", "品目", 0}, {"C32", "金額", 0},
+		{"B33", "用紙", 0}, {"C33", "500円", 0},
+		{"B34", "小計", bold},
+		{"C35", "500円", 0},
+		// So does a bold group label under a header row that starts
+		// further right.
+		{"C37", "項目", 0}, {"D37", "上限", 0},
+		{"B38", "一般", bold},
+		{"C39", "冊数", 0}, {"D39", "10冊", 0},
+		// A bold label right after a table is a heading when a heading is
+		// among the rows above it, even if they start at a plain paragraph.
+		{"A41", "予約案内", 0},
+		{"B42", "予約", bold},
+		{"C43", "冊数", 0}, {"E43", "3冊", 0},
+		{"B44", "取置", bold},
+		{"C45", "期間", 0}, {"E45", "1週間", 0},
+	} {
+		if err := f.SetCellValue("Sheet1", c.cell, c.value); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetCellStyle("Sheet1", c.cell, c.cell, c.style); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.SetCellRichText("Sheet1", "B20", []excelize.RichTextRun{
+		{Text: "一部"}, {Text: "強調", Font: &excelize.Font{Bold: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.AddPictureFromBytes("Sheet1", "C15", &excelize.Picture{Extension: ".png", File: picture.Bytes()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SaveAs("guide.xlsx"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runReverse([]string{"-s", "guide.xlsx", "-d", "guide.md"}); err != nil {
+		t.Fatal(err)
+	}
+	md, err := os.ReadFile("guide.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each heading ends the table above it, so both tables start at their
+	// first item column instead of at the columns of the headings. With no
+	// sheet name heading, the leftmost headings are H1.
+	want := "利用案内\n\n# 貸出\n\n| 冊数 | 10冊 |\n| --- | --- |\n| 期間 | 2週間 |\n\n" +
+		"# 返却\n\n| 場所 | カウンター |\n| --- | --- |\n| 時間外 | 返却ポスト |\n\n" +
+		"# 延滞\n\n## 連絡\n\nメールで通知\n\n# 館内図\n\n![](images/image_001.png)\n\n" +
+		"**注意**\n\n飲食は禁止\n\n| 一部**強調** |  |\n| --- | --- |\n|  | 値 |\n\n" +
+		"| **枠付き** |  |\n| --- | --- |\n|  | 値 |\n\n" +
+		"| 区分 | 項目 | 上限 |\n| --- | --- | --- |\n| **一般** |  |  |\n|  | 冊数 | 10冊 |\n" +
+		"| **学生** |  |  |\n|  | 冊数 | 15冊 |\n\n" +
+		"| 品目 | 金額 |\n| --- | --- |\n| 用紙 | 500円 |\n| **小計** |  |\n|  | 500円 |\n\n" +
+		"|  | 項目 | 上限 |\n| --- | --- | --- |\n| **一般** |  |  |\n|  | 冊数 | 10冊 |\n\n" +
+		"予約案内\n\n# 予約\n\n| 冊数 | 3冊 |\n| --- | --- |\n\n# 取置\n\n| 期間 | 1週間 |\n| --- | --- |\n"
+	if string(md) != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", md, want)
+	}
+}
+
+func TestReverseGridHeadingLevels(t *testing.T) {
+	t.Chdir(t.TempDir())
+	f := excelize.NewFile()
+	defer f.Close()
+	if _, err := f.NewSheet("別紙"); err != nil {
+		t.Fatal(err)
+	}
+	bold, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		sheet, cell, value string
+		style              int
+	}{
+		{"Sheet1", "B1", "案内", bold},
+		{"Sheet1", "C2", "開館日", bold},
+		{"Sheet1", "D3", "平日", 0},
+		{"別紙", "A1", "補足", 0},
+	} {
+		if err := f.SetCellValue(c.sheet, c.cell, c.value); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetCellStyle(c.sheet, c.cell, c.cell, c.style); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.SaveAs("book.xlsx"); err != nil {
+		t.Fatal(err)
+	}
+	// Without a sheet name heading, the leftmost headings are H1.
+	alone := "# 案内\n\n## 開館日\n\n平日\n"
+	for _, tc := range []struct {
+		args       []string
+		path, want string
+	}{
+		// Several sheets in one file start with their names as H1.
+		{[]string{"--all-sheets", "-d", "all.md"}, "all.md", "# Sheet1\n\n## 案内\n\n### 開館日\n\n平日\n\n# 別紙\n\n補足\n"},
+		{[]string{"--all-sheets", "--split-sheets", "-d", "split"}, filepath.Join("split", "001_Sheet1.md"), alone},
+		{[]string{"--sheet", "Sheet1", "-d", "one.md"}, "one.md", alone},
+	} {
+		if err := runReverse(append([]string{"-s", "book.xlsx"}, tc.args...)); err != nil {
+			t.Fatal(err)
+		}
+		md, err := os.ReadFile(tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(md) != tc.want {
+			t.Errorf("%v: got %q, want %q", tc.args, md, tc.want)
+		}
 	}
 }
 

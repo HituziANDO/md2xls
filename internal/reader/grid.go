@@ -2,6 +2,7 @@ package reader
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 
@@ -39,6 +40,129 @@ func hasGridData(f *excelize.File, sheet string, rows [][]string) (bool, error) 
 type rowBlock struct {
 	component parser.Component
 	height    int
+}
+
+// gridHeadings finds the heading rows of a grid sheet. A heading is the only
+// value in its row, all of its text is bold, and the cell has no borders. The
+// content after it, past any blank rows, must be a picture or a row whose
+// first value is further right: a bold value followed by text in its own
+// column stays a bold paragraph. Headings start at topLevel and go one level
+// deeper for each heading column further right.
+func (r *Reader) gridHeadings(f *excelize.File, sheet string, rows [][]string, images []parser.Image, blocks map[int]rowBlock, styles map[int]*parsedStyle, topLevel int) (map[int]rowBlock, error) {
+	covered := make(map[int]bool)
+	for start, block := range blocks {
+		for row := start; row < start+block.height; row++ {
+			covered[row] = true
+		}
+	}
+	columns := make(map[int]int) // heading row -> zero-based column
+	texts := make(map[int]string)
+	for i, row := range rows {
+		number := i + 1
+		col := firstValueColumn(row)
+		if col < 0 || covered[number] || firstValueColumn(row[col+1:]) >= 0 || strings.Contains(row[col], "\n") ||
+			continuesTableAbove(rows, i, col, columns) {
+			continue
+		}
+		text := row[col]
+		if r.stripHeadingNumber() {
+			text = WithoutHeadingNumber(text)
+		}
+		if text == "" || !introducesIndentedContent(rows, i, col, images) {
+			continue
+		}
+		cell, _ := excelize.CoordinatesToCellName(col+1, number)
+		id, err := f.GetCellStyle(sheet, cell)
+		if err != nil {
+			return nil, err
+		}
+		style, err := getCachedStyle(f, id, styles)
+		if err != nil {
+			return nil, err
+		}
+		if hasBorder(style.Border) || !entirelyBold(cellRichText(f, sheet, cell, row[col], style.Font, "")) {
+			continue
+		}
+		columns[number] = col
+		texts[number] = text
+	}
+
+	levels := slices.Compact(slices.Sorted(maps.Values(columns)))
+	headings := make(map[int]rowBlock, len(columns))
+	for row, col := range columns {
+		level := min(topLevel+slices.Index(levels, col), 6)
+		headings[row] = rowBlock{component: gridHeading(level, texts[row], row), height: 1}
+	}
+	return headings, nil
+}
+
+// continuesTableAbove reports whether the cell at col in rows[i] is a row of
+// the table above, such as a group label or a subtotal, and not a heading:
+// a row above it, back to a blank row or a heading, has a value in col, or
+// the rows above it, back to a blank row, include a row with several values
+// and no heading.
+func continuesTableAbove(rows [][]string, i, col int, headings map[int]int) bool {
+	table := false
+	for above := i - 1; above >= 0 && firstValueColumn(rows[above]) >= 0; above-- {
+		if _, ok := headings[above+1]; ok {
+			return false
+		}
+		if col < len(rows[above]) && rows[above][col] != "" {
+			return true
+		}
+		first := firstValueColumn(rows[above])
+		table = table || firstValueColumn(rows[above][first+1:]) >= 0
+	}
+	return table
+}
+
+// introducesIndentedContent reports whether the content after rows[i], past
+// blank rows, is a picture or a row whose first value is right of col.
+func introducesIndentedContent(rows [][]string, i, col int, images []parser.Image) bool {
+	next := i + 1
+	for next < len(rows) && firstValueColumn(rows[next]) < 0 {
+		next++
+	}
+	// Image lines and worksheet rows are one-based.
+	for _, img := range images {
+		if img.Line > i+1 && (next == len(rows) || img.Line < next+1) {
+			return true
+		}
+	}
+	return next < len(rows) && firstValueColumn(rows[next]) > col
+}
+
+// firstValueColumn returns the zero-based column of the first value in row, or -1.
+func firstValueColumn(row []string) int {
+	return slices.IndexFunc(row, func(value string) bool { return value != "" })
+}
+
+func hasBorder(borders []excelize.Border) bool {
+	return slices.ContainsFunc(borders, func(b excelize.Border) bool { return b.Style > 0 })
+}
+
+// entirelyBold reports whether every visible character of a cell is bold.
+func entirelyBold(segments []parser.RichTextSegment) bool {
+	return len(segments) > 0 && !slices.ContainsFunc(segments, func(s parser.RichTextSegment) bool {
+		return !s.Bold && strings.TrimSpace(s.Text) != ""
+	})
+}
+
+func gridHeading(level int, text string, row int) parser.Component {
+	switch level {
+	case 1:
+		return parser.H1{Text: text, Line: row}
+	case 2:
+		return parser.H2{Text: text, Line: row}
+	case 3:
+		return parser.H3{Text: text, Line: row}
+	case 4:
+		return parser.H4{Text: text, Line: row}
+	case 5:
+		return parser.H5{Text: text, Line: row}
+	default:
+		return parser.H6{Text: text, Line: row}
+	}
 }
 
 // Non-empty rows between blank rows or previously identified blocks belong

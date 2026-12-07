@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -88,6 +89,17 @@ func (r *Reader) ReadSheets(xlsxPath string) ([]Sheet, error) {
 	if err != nil {
 		return nil, fmt.Errorf("locate worksheet drawings: %w", err)
 	}
+	worksheets := 0
+	for _, sheet := range sheets {
+		if _, ok := drawings[sheet]; ok {
+			worksheets++
+		}
+	}
+	// Grid headings go below the sheet name when it is written as an H1.
+	topLevel := 1
+	if SheetNameHeadings(r.cfg, worksheets) {
+		topLevel = 2
+	}
 	var result []Sheet
 	imageNumber := 0
 	for i, sheet := range sheets {
@@ -116,7 +128,7 @@ func (r *Reader) ReadSheets(xlsxPath string) ([]Sheet, error) {
 				diagrams = append(diagrams, diagram)
 			}
 		}
-		blocks, err := sheetReader.readSheet(f, sheet, &imageNumber, layouts)
+		blocks, err := sheetReader.readSheet(f, sheet, &imageNumber, layouts, topLevel)
 		if err != nil {
 			return nil, fmt.Errorf("sheet %q: %w", sheet, err)
 		}
@@ -129,7 +141,15 @@ func (r *Reader) ReadSheets(xlsxPath string) ([]Sheet, error) {
 	return result, nil
 }
 
-func (r *Reader) readSheet(f *excelize.File, sheet string, imageNumber *int, layouts []parser.Image) ([]parser.Component, error) {
+// SheetNameHeadings reports whether reverse output starts each sheet with
+// its name as an H1, which it does when several sheets share one file.
+func SheetNameHeadings(cfg config.Config, sheets int) bool {
+	return !cfg.Reverse.SplitSheets && sheets > 1
+}
+
+// readSheet reads one worksheet. topLevel is the level of the leftmost
+// headings found in a grid sheet.
+func (r *Reader) readSheet(f *excelize.File, sheet string, imageNumber *int, layouts []parser.Image, topLevel int) ([]parser.Component, error) {
 	pictures, err := f.GetPictureCells(sheet)
 	if err != nil {
 		return nil, fmt.Errorf("locate pictures: %w", err)
@@ -189,6 +209,12 @@ func (r *Reader) readSheet(f *excelize.File, sheet string, imageNumber *int, lay
 			}
 			layouts = append(layouts, images...)
 		}
+		headings, err := r.gridHeadings(f, sheet, rows, layouts, rowBlocks, styleCache, topLevel)
+		if err != nil {
+			return nil, err
+		}
+		// A heading row ends the table above it.
+		maps.Copy(rowBlocks, headings)
 		return gridBlocks(f, sheet, rows, layouts, rowBlocks)
 	}
 	// Empty styled rows (for example a horizontal rule) can follow the final value.
