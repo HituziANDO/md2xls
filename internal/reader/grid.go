@@ -100,7 +100,7 @@ func (r *Reader) gridHeadings(f *excelize.File, sheet string, rows [][]string, i
 // the table above, such as a group label or a subtotal, and not a heading:
 // a row above it, back to a blank row or a heading, has a value in col, or
 // the rows above it, back to a blank row, include a row with several values
-// and do not start at a heading.
+// and no heading.
 func continuesTableAbove(rows [][]string, i, col int, headings map[int]int) bool {
 	table := false
 	for above := i - 1; above >= 0 && firstValueColumn(rows[above]) >= 0; above-- {

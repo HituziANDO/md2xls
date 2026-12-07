@@ -410,6 +410,13 @@ func TestReverseGridHeadings(t *testing.T) {
 		{"C37", "項目", 0}, {"D37", "上限", 0},
 		{"B38", "一般", bold},
 		{"C39", "冊数", 0}, {"D39", "10冊", 0},
+		// A bold label right after a table is a heading when a heading is
+		// among the rows above it, even if they start at a plain paragraph.
+		{"A41", "予約案内", 0},
+		{"B42", "予約", bold},
+		{"C43", "冊数", 0}, {"E43", "3冊", 0},
+		{"B44", "取置", bold},
+		{"C45", "期間", 0}, {"E45", "1週間", 0},
 	} {
 		if err := f.SetCellValue("Sheet1", c.cell, c.value); err != nil {
 			t.Fatal(err)
@@ -451,7 +458,8 @@ func TestReverseGridHeadings(t *testing.T) {
 		"| 区分 | 項目 | 上限 |\n| --- | --- | --- |\n| **一般** |  |  |\n|  | 冊数 | 10冊 |\n" +
 		"| **学生** |  |  |\n|  | 冊数 | 15冊 |\n\n" +
 		"| 品目 | 金額 |\n| --- | --- |\n| 用紙 | 500円 |\n| **小計** |  |\n|  | 500円 |\n\n" +
-		"|  | 項目 | 上限 |\n| --- | --- | --- |\n| **一般** |  |  |\n|  | 冊数 | 10冊 |\n"
+		"|  | 項目 | 上限 |\n| --- | --- | --- |\n| **一般** |  |  |\n|  | 冊数 | 10冊 |\n\n" +
+		"予約案内\n\n# 予約\n\n| 冊数 | 3冊 |\n| --- | --- |\n\n# 取置\n\n| 期間 | 1週間 |\n| --- | --- |\n"
 	if string(md) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", md, want)
 	}
