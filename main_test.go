@@ -394,6 +394,17 @@ func TestReverseGridHeadings(t *testing.T) {
 		{"C21", "値", 0},
 		{"B23", "枠付き", boldBoxed},
 		{"C24", "値", 0},
+		// Bold group labels inside a borderless table stay in the table.
+		{"B26", "区分", 0}, {"C26", "項目", 0}, {"D26", "上限", 0},
+		{"B27", "一般", bold},
+		{"C28", "冊数", 0}, {"D28", "10冊", 0},
+		{"B29", "学生", bold},
+		{"C30", "冊数", 0}, {"D30", "15冊", 0},
+		// So does a bold subtotal right below a table.
+		{"B32", "品目", 0}, {"C32", "金額", 0},
+		{"B33", "用紙", 0}, {"C33", "500円", 0},
+		{"B34", "小計", bold},
+		{"C35", "500円", 0},
 	} {
 		if err := f.SetCellValue("Sheet1", c.cell, c.value); err != nil {
 			t.Fatal(err)
@@ -425,14 +436,72 @@ func TestReverseGridHeadings(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Each heading ends the table above it, so both tables start at their
-	// first item column instead of at the columns of the headings.
-	want := "利用案内\n\n## 貸出\n\n| 冊数 | 10冊 |\n| --- | --- |\n| 期間 | 2週間 |\n\n" +
-		"## 返却\n\n| 場所 | カウンター |\n| --- | --- |\n| 時間外 | 返却ポスト |\n\n" +
-		"## 延滞\n\n### 連絡\n\nメールで通知\n\n## 館内図\n\n![](images/image_001.png)\n\n" +
+	// first item column instead of at the columns of the headings. With no
+	// sheet name heading, the leftmost headings are H1.
+	want := "利用案内\n\n# 貸出\n\n| 冊数 | 10冊 |\n| --- | --- |\n| 期間 | 2週間 |\n\n" +
+		"# 返却\n\n| 場所 | カウンター |\n| --- | --- |\n| 時間外 | 返却ポスト |\n\n" +
+		"# 延滞\n\n## 連絡\n\nメールで通知\n\n# 館内図\n\n![](images/image_001.png)\n\n" +
 		"**注意**\n\n飲食は禁止\n\n| 一部**強調** |  |\n| --- | --- |\n|  | 値 |\n\n" +
-		"| **枠付き** |  |\n| --- | --- |\n|  | 値 |\n"
+		"| **枠付き** |  |\n| --- | --- |\n|  | 値 |\n\n" +
+		"| 区分 | 項目 | 上限 |\n| --- | --- | --- |\n| **一般** |  |  |\n|  | 冊数 | 10冊 |\n" +
+		"| **学生** |  |  |\n|  | 冊数 | 15冊 |\n\n" +
+		"| 品目 | 金額 |\n| --- | --- |\n| 用紙 | 500円 |\n| **小計** |  |\n|  | 500円 |\n"
 	if string(md) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", md, want)
+	}
+}
+
+func TestReverseGridHeadingLevels(t *testing.T) {
+	t.Chdir(t.TempDir())
+	f := excelize.NewFile()
+	defer f.Close()
+	if _, err := f.NewSheet("別紙"); err != nil {
+		t.Fatal(err)
+	}
+	bold, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		sheet, cell, value string
+		style              int
+	}{
+		{"Sheet1", "B1", "案内", bold},
+		{"Sheet1", "C2", "開館日", bold},
+		{"Sheet1", "D3", "平日", 0},
+		{"別紙", "A1", "補足", 0},
+	} {
+		if err := f.SetCellValue(c.sheet, c.cell, c.value); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetCellStyle(c.sheet, c.cell, c.cell, c.style); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.SaveAs("book.xlsx"); err != nil {
+		t.Fatal(err)
+	}
+	// Without a sheet name heading, the leftmost headings are H1.
+	alone := "# 案内\n\n## 開館日\n\n平日\n"
+	for _, tc := range []struct {
+		args       []string
+		path, want string
+	}{
+		// Several sheets in one file start with their names as H1.
+		{[]string{"--all-sheets", "-d", "all.md"}, "all.md", "# Sheet1\n\n## 案内\n\n### 開館日\n\n平日\n\n# 別紙\n\n補足\n"},
+		{[]string{"--all-sheets", "--split-sheets", "-d", "split"}, filepath.Join("split", "001_Sheet1.md"), alone},
+		{[]string{"--sheet", "Sheet1", "-d", "one.md"}, "one.md", alone},
+	} {
+		if err := runReverse(append([]string{"-s", "book.xlsx"}, tc.args...)); err != nil {
+			t.Fatal(err)
+		}
+		md, err := os.ReadFile(tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(md) != tc.want {
+			t.Errorf("%v: got %q, want %q", tc.args, md, tc.want)
+		}
 	}
 }
 

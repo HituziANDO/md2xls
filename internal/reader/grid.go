@@ -46,9 +46,9 @@ type rowBlock struct {
 // value in its row, all of its text is bold, and the cell has no borders. The
 // content after it, past any blank rows, must be a picture or a row whose
 // first value is further right: a bold value followed by text in its own
-// column stays a bold paragraph. Headings start at H2, below the sheet name,
-// and go one level deeper for each heading column further right.
-func (r *Reader) gridHeadings(f *excelize.File, sheet string, rows [][]string, images []parser.Image, blocks map[int]rowBlock, styles map[int]*parsedStyle) (map[int]rowBlock, error) {
+// column stays a bold paragraph. Headings start at topLevel and go one level
+// deeper for each heading column further right.
+func (r *Reader) gridHeadings(f *excelize.File, sheet string, rows [][]string, images []parser.Image, blocks map[int]rowBlock, styles map[int]*parsedStyle, topLevel int) (map[int]rowBlock, error) {
 	covered := make(map[int]bool)
 	for start, block := range blocks {
 		for row := start; row < start+block.height; row++ {
@@ -60,7 +60,8 @@ func (r *Reader) gridHeadings(f *excelize.File, sheet string, rows [][]string, i
 	for i, row := range rows {
 		number := i + 1
 		col := firstValueColumn(row)
-		if col < 0 || covered[number] || firstValueColumn(row[col+1:]) >= 0 || strings.Contains(row[col], "\n") {
+		if col < 0 || covered[number] || firstValueColumn(row[col+1:]) >= 0 || strings.Contains(row[col], "\n") ||
+			continuesTableAbove(rows, i, col, columns) {
 			continue
 		}
 		text := row[col]
@@ -89,10 +90,25 @@ func (r *Reader) gridHeadings(f *excelize.File, sheet string, rows [][]string, i
 	levels := slices.Compact(slices.Sorted(maps.Values(columns)))
 	headings := make(map[int]rowBlock, len(columns))
 	for row, col := range columns {
-		level := min(2+slices.Index(levels, col), 6)
+		level := min(topLevel+slices.Index(levels, col), 6)
 		headings[row] = rowBlock{component: gridHeading(level, texts[row], row), height: 1}
 	}
 	return headings, nil
+}
+
+// continuesTableAbove reports whether a row above rows[i], back to a blank
+// row or a heading, has a value in col. The cell at col is then a row of the
+// table above, such as a group label or a subtotal, and not a heading.
+func continuesTableAbove(rows [][]string, i, col int, headings map[int]int) bool {
+	for above := i - 1; above >= 0 && firstValueColumn(rows[above]) >= 0; above-- {
+		if _, ok := headings[above+1]; ok {
+			return false
+		}
+		if col < len(rows[above]) && rows[above][col] != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // introducesIndentedContent reports whether the content after rows[i], past
@@ -129,6 +145,8 @@ func entirelyBold(segments []parser.RichTextSegment) bool {
 
 func gridHeading(level int, text string, row int) parser.Component {
 	switch level {
+	case 1:
+		return parser.H1{Text: text, Line: row}
 	case 2:
 		return parser.H2{Text: text, Line: row}
 	case 3:

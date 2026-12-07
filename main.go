@@ -600,7 +600,7 @@ func runReverse(args []string) error {
 	} else {
 		var blocks []parser.Component
 		for _, sheet := range sheets {
-			if len(sheets) > 1 {
+			if reader.SheetNameHeadings(cfg, len(sheets)) {
 				blocks = append(blocks, parser.H1{Text: sheet.Name})
 			}
 			blocks = append(blocks, sheet.Components...)
