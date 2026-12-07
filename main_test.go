@@ -405,6 +405,11 @@ func TestReverseGridHeadings(t *testing.T) {
 		{"B33", "用紙", 0}, {"C33", "500円", 0},
 		{"B34", "小計", bold},
 		{"C35", "500円", 0},
+		// So does a bold group label under a header row that starts
+		// further right.
+		{"C37", "項目", 0}, {"D37", "上限", 0},
+		{"B38", "一般", bold},
+		{"C39", "冊数", 0}, {"D39", "10冊", 0},
 	} {
 		if err := f.SetCellValue("Sheet1", c.cell, c.value); err != nil {
 			t.Fatal(err)
@@ -445,7 +450,8 @@ func TestReverseGridHeadings(t *testing.T) {
 		"| **枠付き** |  |\n| --- | --- |\n|  | 値 |\n\n" +
 		"| 区分 | 項目 | 上限 |\n| --- | --- | --- |\n| **一般** |  |  |\n|  | 冊数 | 10冊 |\n" +
 		"| **学生** |  |  |\n|  | 冊数 | 15冊 |\n\n" +
-		"| 品目 | 金額 |\n| --- | --- |\n| 用紙 | 500円 |\n| **小計** |  |\n|  | 500円 |\n"
+		"| 品目 | 金額 |\n| --- | --- |\n| 用紙 | 500円 |\n| **小計** |  |\n|  | 500円 |\n\n" +
+		"|  | 項目 | 上限 |\n| --- | --- | --- |\n| **一般** |  |  |\n|  | 冊数 | 10冊 |\n"
 	if string(md) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", md, want)
 	}

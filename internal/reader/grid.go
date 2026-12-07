@@ -96,10 +96,13 @@ func (r *Reader) gridHeadings(f *excelize.File, sheet string, rows [][]string, i
 	return headings, nil
 }
 
-// continuesTableAbove reports whether a row above rows[i], back to a blank
-// row or a heading, has a value in col. The cell at col is then a row of the
-// table above, such as a group label or a subtotal, and not a heading.
+// continuesTableAbove reports whether the cell at col in rows[i] is a row of
+// the table above, such as a group label or a subtotal, and not a heading:
+// a row above it, back to a blank row or a heading, has a value in col, or
+// the rows above it, back to a blank row, include a row with several values
+// and do not start at a heading.
 func continuesTableAbove(rows [][]string, i, col int, headings map[int]int) bool {
+	table := false
 	for above := i - 1; above >= 0 && firstValueColumn(rows[above]) >= 0; above-- {
 		if _, ok := headings[above+1]; ok {
 			return false
@@ -107,8 +110,10 @@ func continuesTableAbove(rows [][]string, i, col int, headings map[int]int) bool
 		if col < len(rows[above]) && rows[above][col] != "" {
 			return true
 		}
+		first := firstValueColumn(rows[above])
+		table = table || firstValueColumn(rows[above][first+1:]) >= 0
 	}
-	return false
+	return table
 }
 
 // introducesIndentedContent reports whether the content after rows[i], past
