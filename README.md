@@ -2,7 +2,7 @@
 
 [日本語版 README はこちら](./docs/ja/README.md)
 
-![md2xls image](./sample/assets/md2xls.png)
+<img src="./sample/assets/md2xls.png" alt="md2xls image" width="400">
 
 [![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go&logoColor=white)](https://golang.org)
 
