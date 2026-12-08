@@ -54,7 +54,7 @@ md2xls lists every affected reference as `FILE:LINE`, writes no Excel file, and 
 ## Keeping values out of git
 
 - Add the values file to `.gitignore`, and do not commit the generated Excel files: they contain the values.
-- Run `md2xls secrets check` from a pre-commit hook. It prints `FILE:LINE: NAME` for each value of four or more characters in the checked files and exits with a non-zero status.
+- Run `md2xls secrets check` from a pre-commit hook. When a checked file contains a value of four or more characters, it prints `FILE:LINE: NAME` for each one and exits with a non-zero status.
 
 ```sh
 md2xls secrets check [-c CONFIG] [--secrets FILE] FILE.md ...
