@@ -1,6 +1,6 @@
 # md2xls
 
-[日本語版 README はこちら](./docs/README_ja.md)
+[日本語版 README はこちら](./docs/ja/README.md)
 
 ![md2xls image](./sample/assets/md2xls.png)
 
@@ -126,56 +126,7 @@ Check the installed version:
 md2xls -v
 ```
 
-### Secret values
-
-Keep passwords and other secret values out of the Markdown: write a name in the document, keep the value in a YAML file outside git, and let md2xls fill in the value when it writes Excel.
-
-```markdown
-| Item | Value |
-| --- | --- |
-| SMTP password | {{secret:smtp.password}} |
-```
-
-```yaml
-# secrets.yml (not committed)
-smtp:
-  password: 'Example|Pass*word'
-```
-
-```sh
-md2xls --secrets secrets.yml -s design.md -d design.xlsx
-```
-
-- **Reference:** `{{secret:NAME}}`. `NAME` may contain ASCII letters (`A`-`Z`, `a`-`z`), digits, `.`, `_`, and `-`. References work in headings, paragraphs, table cells, lists, blockquotes, code blocks, and inline code, several per line. Other `{{ ... }}` text such as `{{ user.name }}` is left as written.
-- **Values file:** A single YAML document of strings and nested mappings (a list or a merge key `<<` is an error). Nested keys are joined with `.`, so `password` under `smtp` is `smtp.password`. Every value is used as the text written in the file (`0123` stays `0123`). Put a value in quotes when it starts with `{`, `!`, `&`, or `*`, or contains a space or a tab followed by `#`; without them, YAML reads these as a nested mapping, a tag, an anchor, an alias, or a comment. Use single quotes: inside double quotes, YAML reads a backslash as an escape (`"CORP\tanaka"` holds a tab), while `'CORP\tanaka'` is the text as written. The file must be saved as UTF-8. Names that a document does not reference are ignored, so one file can serve several documents.
-- **Where to set it:** `--secrets FILE`, or `secrets: FILE` in `.m2x.yml`. The flag takes precedence.
-- **Literal text:** A backslash keeps the text as written: `\{{secret:NAME}}` produces the text `{{secret:NAME}}` in Excel, without the backslash. Use it in a document that explains the notation itself.
-- **Output:** The value reaches the cell unchanged. Characters such as `|`, `*`, `_`, `` ` ``, `<`, and `&` are not read as Markdown, and a value starting with `=` is stored as text, not as a formula. Text that touches a reference is read as if the reference were a word, whatever characters the value starts or ends with: the `_` in `{{secret:a}}_{{secret:b}}` is kept and does not start italics. Wrapping and table column widths use the value. The Markdown with values exists only in memory.
-- **Wrapping:** A paragraph is wrapped without dividing a value between rows, so each value stays in one cell. The rows of such a paragraph end at spaces; with bold, italic, or inline code in it, they can end at other places than in the same paragraph with the value typed in. A value longer than `max_num_of_characters_per_line` does not fit in a paragraph row and is an error; put it in a table cell or a code block, which are not wrapped.
-- **Missing values:** If a reference has no value, or no values file is given, md2xls lists every such reference as `FILE:LINE`, writes no Excel file, and exits with a non-zero status. The same applies to a malformed reference such as `{{secret:my name}}`, an empty value (including an unquoted `null` or `~`), and a value that Excel cannot store unchanged (control characters, text of the form `_xHHHH_`, or text that comes within 100 characters of the 32,767 characters one cell can hold).
-- **Masked copy:** `--mask-secrets` writes `***` for every reference without reading the values file. It cannot be combined with `--secrets`.
-- **Back to Markdown:** `md2xls reverse --secrets FILE` turns the values back into references. See [Excel to Markdown](./docs/excel_to_markdown.md#secret-values).
-
-md2xls prints names, file names, line numbers, and counts, never a value.
-
-**Keeping values out of git**
-
-- Add the values file to `.gitignore`.
-- Do not commit the generated Excel files: they contain the values.
-- Run `md2xls secrets check` from a pre-commit hook. It exits with a non-zero status when a checked file contains a value of four or more characters, and prints `FILE:LINE: NAME` for each one.
-
-```sh
-md2xls secrets check [-c CONFIG] [--secrets FILE] FILE.md ...
-```
-
-**Limits**
-
-- Values inside images (PNG, SVG) are not replaced. A reference in the path or alt text of a Markdown image (`![alt](path)`) is an error.
-- Text that only resembles a reference, such as `{{ secret:NAME }}` (with spaces) or `{{Secret:NAME}}`, is left as written, with a warning.
-- A document that contains the private-use characters U+E000 or U+E001, also written as character references such as `&#xE000;`, cannot use references or the backslash escape; md2xls reports an error.
-- A reference inside an HTML comment still needs a value, although comments are not written to Excel.
-- A value cannot directly follow a backslash, because the backslash makes the reference literal; md2xls warns when `\{{secret:` directly follows a letter, a digit, a reference, or one of `\` `.` `:` `_` `-` `$`. Text such as a Windows domain followed by a secret user name needs the backslash inside the value, written in single quotes.
-- `secrets check` looks for the value as written in the values file; as `md2xls reverse` writes it in a table cell (for example `|` as `\|`), in a blockquote, or in a diagram label; with only `|` escaped, as in a table cell typed by hand; and without the heading number or the list marker that `md2xls reverse` takes from its start. It does not find a value rewritten in any other way, or a form shorter than four characters. When the values file has no value of four or more characters, it checks nothing and prints a warning.
+### [Secret values](./docs/secret_values.md)
 
 ### [Excel to Markdown](./docs/excel_to_markdown.md)
 
@@ -223,7 +174,7 @@ heading_font_size:
 | `heading_number` | bool | `true` | Enable heading auto-numbering for H1--H4 (1., 1.1., 1.1.1., 1.1.1.1.) |
 | `sheet_name` | string | `Sheet1` | Sheet name for single-file export |
 | `table_merge_threshold` | int | `80` | Byte threshold for merging wide table columns across two Excel columns |
-| `secrets` | string | (none) | YAML file with the values for `{{secret:NAME}}` references (see [Secret values](#secret-values)) |
+| `secrets` | string | (none) | YAML file with the values for `{{secret:NAME}}` references (see [Secret values](./docs/secret_values.md)) |
 | `heading_font_size.h1` | float | `24` | Font size (pt) for H1 headings |
 | `heading_font_size.h2` | float | `20` | Font size (pt) for H2 headings |
 | `heading_font_size.h3` | float | `16` | Font size (pt) for H3 headings |

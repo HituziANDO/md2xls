@@ -69,7 +69,7 @@ reverse:
 
 ## 秘密値を名前に戻す
 
-`--secrets FILE`（または `.m2x.yml` の `secrets: FILE`）を指定すると、[値のファイル](./README_ja.md#秘密値の差し込み)にある値を `{{secret:NAME}}` としてMarkdownに書き出します。`md2xls --secrets` で作ったブックを、値の無いMarkdownに戻せます。
+`--secrets FILE`（または `.m2x.yml` の `secrets: FILE`）を指定すると、[値のファイル](./secret_values.md#値のファイル)にある値を `{{secret:NAME}}` としてMarkdownに書き出します。`md2xls --secrets` で作ったブックを、値の無いMarkdownに戻せます。
 
 ```sh
 md2xls reverse --secrets secrets.yml -s design.xlsx -d design.md
