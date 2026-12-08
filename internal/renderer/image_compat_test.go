@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,7 +23,8 @@ import (
 )
 
 func TestRenderLiteralImageNamesAndDisplaySize(t *testing.T) {
-	for _, height := range []int{300, 600, 920} {
+	// 529 and 2532 scale to 409.00000000000006 points, just over Excel's row-height limit.
+	for _, height := range []int{300, 529, 600, 920, 2532} {
 		t.Run(fmt.Sprintf("%d pixels", height), func(t *testing.T) {
 			img := image.NewRGBA(image.Rect(0, 0, 300, height))
 			dir := t.TempDir()
@@ -111,6 +113,10 @@ func TestRenderLiteralImageNamesAndDisplaySize(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Close()
+			imageRow, err := f.GetRowHeight(cfg.SheetName, anchorRows[0]+1)
+			if want := min(float64(height), excelize.MaxRowHeight); err != nil || math.Abs(imageRow-want) > 1e-9 {
+				t.Fatalf("image row height = %v, want %v: %v", imageRow, want, err)
+			}
 			a, ae := f.GetRowHeight(cfg.SheetName, anchorRows[0]+2)
 			b, be := f.GetRowHeight(cfg.SheetName, anchorRows[2]+2)
 			if ae != nil || be != nil || a != b {
