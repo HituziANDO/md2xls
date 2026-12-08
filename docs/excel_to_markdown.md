@@ -69,7 +69,7 @@ reverse:
 
 ## Secret values
 
-With `--secrets FILE` (or `secrets: FILE` in `.m2x.yml`), the values from the [values file](../README.md#secret-values) are written to Markdown as `{{secret:NAME}}`, so a workbook built with `md2xls --secrets` converts back to Markdown without the values.
+With `--secrets FILE` (or `secrets: FILE` in `.m2x.yml`), the values from the [values file](./secret_values.md#values-file) are written to Markdown as `{{secret:NAME}}`, so a workbook built with `md2xls --secrets` converts back to Markdown without the values.
 
 ```sh
 md2xls reverse --secrets secrets.yml -s design.xlsx -d design.md
