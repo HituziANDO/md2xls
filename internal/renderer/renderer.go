@@ -296,6 +296,9 @@ func renderTable(f *excelize.File, sheetName string, stylist *Stylist, row int, 
 	// Data rows
 	for ri, rows := range table.Data {
 		colOffset = 0
+		// A row with a merged cell gets a height estimated from its own cells:
+		// a merged cell spans two columns, any other cell one.
+		lines, hasMerged := 0, false
 		for i, cell := range rows {
 			align := "center"
 			if i < len(table.Alignments) {
@@ -319,10 +322,8 @@ func renderTable(f *excelize.File, sheetName string, stylist *Stylist, row int, 
 				cellName2, _ := excelize.JoinCellName(colName2, row)
 				f.MergeCell(sheetName, cellName, cellName2)
 				f.SetCellStyle(sheetName, cellName, cellName2, mrgStyle)
-				h, _ := f.GetRowHeight(sheetName, row)
-				if cellWidth > 0 {
-					f.SetRowHeight(sheetName, row, h*float64(maxBytes[i]/cellWidth))
-				}
+				hasMerged = true
+				lines = max(lines, len(cell)/cellWidth, strings.Count(cell, "\n")+1)
 				colOffset++
 			} else {
 				cStyle, err := stylist.TableCellStyleAligned(align)
@@ -330,8 +331,18 @@ func renderTable(f *excelize.File, sheetName string, stylist *Stylist, row int, 
 					return row, err
 				}
 				f.SetCellStyle(sheetName, cellName, cellName, cStyle)
+				lines = max(lines, strings.Count(cell, "\n")+1+len(cell)/cellWidth)
 			}
 			colOffset++
+		}
+		if hasMerged {
+			h, err := f.GetRowHeight(sheetName, row)
+			if err != nil {
+				return row, err
+			}
+			if err := f.SetRowHeight(sheetName, row, min(h*float64(lines), excelize.MaxRowHeight)); err != nil {
+				return row, fmt.Errorf("set table row height: %w", err)
+			}
 		}
 		row++
 	}
