@@ -26,6 +26,8 @@ archives:
           - zip
     files:
       - README.md
+      - docs/*.md
+      - docs/ja/*.md
 
 changelog:
   sort: asc
