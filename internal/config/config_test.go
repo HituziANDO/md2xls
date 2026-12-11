@@ -356,6 +356,7 @@ func TestLoadExportOptions(t *testing.T) {
   local_only: true
   missing: error
   svg_zoom: 2.5
+  original_size: true
 column_widths:
   A: 15.5
 print:
@@ -391,7 +392,7 @@ print:
 				}
 				return
 			}
-			if err != nil || !cfg.Images.LocalOnly || cfg.Images.Missing != "error" || cfg.Images.SVGZoom != 2.5 || cfg.ColumnWidths["A"] != 15.5 ||
+			if err != nil || !cfg.Images.LocalOnly || cfg.Images.Missing != "error" || cfg.Images.SVGZoom != 2.5 || !cfg.Images.OriginalSize || cfg.ColumnWidths["A"] != 15.5 ||
 				cfg.Print.Orientation != "landscape" || cfg.Print.Paper != "A4" || cfg.Print.Area != "A1:F40" ||
 				cfg.Print.FitToWidth == nil || *cfg.Print.FitToWidth != 1 || cfg.Print.FitToHeight == nil || *cfg.Print.FitToHeight != 0 {
 				t.Fatalf("did not parse export settings: %+v, %v", cfg, err)

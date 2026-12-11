@@ -432,7 +432,7 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 	// Match the legacy display dimensions and padding without rerendering PNG.
 	displayWidth, displayHeight := max(1, int(w*1.8)), max(1, int(h*1.8))
 	paddingHeight := h / 2
-	useOriginalSize := displayWidth >= nominalW && displayHeight >= nominalH
+	useOriginalSize := opts.OriginalSize || displayWidth >= nominalW && displayHeight >= nominalH
 	if useOriginalSize {
 		displayWidth, displayHeight = nominalW, nominalH
 		paddingHeight = h / 6
@@ -458,15 +458,20 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 	// 0.15h points to spare under an image row of h and padding of h/2, so a
 	// picture reaching further down keeps that gap.
 	paddingHeight = max(paddingHeight, float64(displayHeight)*pointsPerPixel-h+0.15*h)
-	if err := f.SetRowHeight(sheetName, row+1, paddingHeight); err != nil {
-		return row, tmpDir, fmt.Errorf("set padding height: %w", err)
+	// A row holds at most 409 points, so a taller padding takes several
+	// rows of the same height.
+	paddingRows := int(math.Ceil(paddingHeight / excelize.MaxRowHeight))
+	for i := 1; i <= paddingRows; i++ {
+		if err := f.SetRowHeight(sheetName, row+i, paddingHeight/float64(paddingRows)); err != nil {
+			return row, tmpDir, fmt.Errorf("set padding height: %w", err)
+		}
 	}
 	if err := f.AddPictureFromBytes(sheetName, cellName, &excelize.Picture{
 		Extension: ext, File: data, Format: options,
 	}); err != nil {
 		return row, tmpDir, fmt.Errorf("add picture: %w", err)
 	}
-	return row + 2, tmpDir, nil
+	return row + 1 + paddingRows, tmpDir, nil
 }
 
 // scaleTo returns the factor that takes a picture of the given pixels to

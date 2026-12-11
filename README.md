@@ -203,6 +203,7 @@ images:
   local_only: true
   missing: error
   svg_zoom: 2
+  original_size: true
 column_widths:
   A: 14
   B: 34
@@ -223,6 +224,9 @@ print:
   their display size (default `1`). The display size stays the same, so `2`
   or `3` keeps small text, such as in a screenshot inside the SVG, sharp
   when zoomed in Excel, at the cost of a larger workbook.
+- `images.original_size: true` shows images taller than 736 pixels at their
+  own size instead of shrinking them. The rows under such an image grow to
+  hold it, over several rows when needed.
 - `column_widths` overrides individual columns in Excel character units.
   Use uppercase column names; unspecified columns keep their defaults.
 - `print.paper` accepts `A3`, `A4`, `Letter`, or `Legal`. Orientation is
@@ -299,7 +303,7 @@ Both HTML `<img>` tags and Markdown image syntax are supported:
 - **Local images**: resolved relative to the Markdown file's directory
 - **Remote images** (HTTP/HTTPS): downloaded automatically to a temporary directory (cleaned up after rendering)
 - **Supported formats**: PNG, JPEG, GIF, and SVG. SVG images are rendered as PNG with `rsvg-convert`, which must be on PATH for SVG input.
-- Images are scaled to fit within the sheet and rendered with Lanczos3 resampling for quality
+- Images taller than 736 pixels are shrunk to that height (JPEG and GIF with Lanczos3 resampling) unless `images.original_size` is set. Each image is placed at its display size, and the rows under it are sized to hold it.
 
 ### Lists
 

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/HituziANDO/md2xls/internal/config"
@@ -294,6 +295,72 @@ func TestRenderSVGZoom(t *testing.T) {
 			anchors := readAnchors(t, z)
 			if want := (anchorSize{tc.displayW * 9525, tc.displayH * 9525}); len(anchors) != 1 || anchors[0].Size != want {
 				t.Errorf("display size = %v, want %v", anchors, want)
+			}
+		})
+	}
+}
+
+func TestRenderImageOriginalSize(t *testing.T) {
+	const width, height = 300, 2532
+	img := image.NewGray(image.Rect(0, 0, width, height))
+	var pngBytes, jpgBytes bytes.Buffer
+	if err := png.Encode(&pngBytes, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := jpeg.Encode(&jpgBytes, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"tall.png": pngBytes.Bytes(), "tall.jpg": jpgBytes.Bytes()} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg := config.DefaultConfig()
+			cfg.Sources[0], cfg.Dst = filepath.Join(dir, "doc.md"), filepath.Join(dir, "doc.xlsx")
+			cfg.Images.OriginalSize = true
+			if err := New(cfg).Render(parser.Parse("![tall](" + name + ")\n\nafter\n")); err != nil {
+				t.Fatal(err)
+			}
+			z, err := zip.OpenReader(cfg.Dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer z.Close()
+			anchors := readAnchors(t, z)
+			if want := (anchorSize{width * 9525, height * 9525}); len(anchors) != 1 || anchors[0].Size != want {
+				t.Fatalf("display size = %v, want %v", anchors, want)
+			}
+			f, err := excelize.OpenFile(cfg.Dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			rows, err := f.GetRows(cfg.SheetName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			imageRow := anchors[0].Row + 1
+			// The paragraph starts with a blank row right under the padding.
+			textRow := slices.IndexFunc(rows, func(row []string) bool { return len(row) > 0 && row[0] == "after" }) + 1
+			if textRow <= imageRow+2 {
+				t.Fatalf("text after the picture at row %d, image at row %d", textRow, imageRow)
+			}
+			rowHeight, err := f.GetRowHeight(cfg.SheetName, imageRow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reserved := 0.0
+			for row := imageRow; row < textRow-1; row++ {
+				h, err := f.GetRowHeight(cfg.SheetName, row)
+				if err != nil || h > excelize.MaxRowHeight {
+					t.Fatalf("row %d height = %v, %v", row, h, err)
+				}
+				reserved += h
+			}
+			picture := float64(height) * 0.75
+			if gap := reserved - picture; gap < 0.15*rowHeight-1e-9 {
+				t.Errorf("picture of %v points leaves %v points under it in rows %d to %d", picture, gap, imageRow, textRow-2)
 			}
 		})
 	}

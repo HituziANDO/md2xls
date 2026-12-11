@@ -32,6 +32,9 @@ type ImageOptions struct {
 	// SVGZoom renders SVG images with this many times the pixels of their
 	// display size, which stays the same. 0 means 1.
 	SVGZoom float64 `yaml:"svg_zoom"`
+	// OriginalSize shows images taller than 736 pixels at their own size
+	// instead of shrinking them to 736 pixels tall.
+	OriginalSize bool `yaml:"original_size"`
 }
 
 type PrintOptions struct {
