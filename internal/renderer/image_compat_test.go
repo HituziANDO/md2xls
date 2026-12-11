@@ -10,7 +10,6 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
-	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -59,54 +58,18 @@ func TestRenderLiteralImageNamesAndDisplaySize(t *testing.T) {
 			if err != nil || !bytes.Equal(pngBytes.Bytes(), payload) {
 				t.Fatal("first PNG is not preserved")
 			}
-			payload, err = fsRead(z, "xl/drawings/drawing1.xml")
-			if err != nil {
-				t.Fatal(err)
-			}
-			type size struct {
-				W int `xml:"cx,attr"`
-				H int `xml:"cy,attr"`
-			}
-			var sizes []size
+			anchors := readAnchors(t, z)
+			var sizes []anchorSize
 			var anchorRows []int
-			reader := xml.NewDecoder(bytes.NewReader(payload))
-			for {
-				tok, err := reader.Token()
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				if elem, ok := tok.(xml.StartElement); ok {
-					switch elem.Name.Local {
-					case "ext":
-						var dimension size
-						if err := reader.DecodeElement(&dimension, &elem); err != nil {
-							t.Fatal(err)
-						}
-						if dimension.W != 0 || dimension.H != 0 {
-							sizes = append(sizes, dimension)
-						}
-					case "from":
-						var marker struct {
-							Row int `xml:"row"`
-						}
-						if err := reader.DecodeElement(&marker, &elem); err != nil {
-							t.Fatal(err)
-						}
-						anchorRows = append(anchorRows, marker.Row)
-					}
-				}
+			for _, anchor := range anchors {
+				sizes = append(sizes, anchor.Size)
+				anchorRows = append(anchorRows, anchor.Row)
 			}
 			if len(sizes) != 3 || sizes[0] != sizes[1] || sizes[0] != sizes[2] {
 				t.Fatalf("PNG should use the same dimensions as JPEG: %v", sizes)
 			}
-			if height == 600 && sizes[0] != (size{300 * 9525, 600 * 9525}) {
+			if height == 600 && sizes[0] != (anchorSize{300 * 9525, 600 * 9525}) {
 				t.Fatalf("legacy display dimension changed: %v", sizes[0])
-			}
-			if len(anchorRows) != 3 {
-				t.Fatalf("missing drawing start markers: %v", anchorRows)
 			}
 			f, err := excelize.OpenFile(cfg.Dst)
 			if err != nil {
@@ -121,6 +84,108 @@ func TestRenderLiteralImageNamesAndDisplaySize(t *testing.T) {
 			b, be := f.GetRowHeight(cfg.SheetName, anchorRows[2]+2)
 			if ae != nil || be != nil || a != b {
 				t.Fatalf("padding rows differ: %.2f, %.2f, %v, %v", a, b, ae, be)
+			}
+		})
+	}
+}
+
+// anchorSize is a picture size in EMU, 9525 per pixel.
+type anchorSize struct {
+	W int `xml:"cx,attr"`
+	H int `xml:"cy,attr"`
+}
+
+type drawingAnchor struct {
+	XMLName xml.Name
+	Row     int        `xml:"from>row"`
+	Size    anchorSize `xml:"ext"`
+}
+
+// readAnchors returns the picture anchors of the first drawing, each of
+// which must place its picture by a start cell and a size.
+func readAnchors(t *testing.T, z *zip.ReadCloser) []drawingAnchor {
+	t.Helper()
+	payload, err := fsRead(z, "xl/drawings/drawing1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var drawing struct {
+		Anchors []drawingAnchor `xml:",any"`
+	}
+	if err := xml.Unmarshal(payload, &drawing); err != nil {
+		t.Fatal(err)
+	}
+	for _, anchor := range drawing.Anchors {
+		if anchor.XMLName.Local != "oneCellAnchor" {
+			t.Fatalf("picture anchored by %s, want oneCellAnchor", anchor.XMLName.Local)
+		}
+	}
+	return drawing.Anchors
+}
+
+func TestRenderImageRowsHoldPicture(t *testing.T) {
+	// Pictures up to 409 pixels tall fit their image row, and pictures over
+	// 736 pixels are shrunk to 736; these keep their padding. Pictures in
+	// between reach into the padding row, which grows to hold them.
+	for _, tc := range []struct {
+		height      int
+		wantPadding float64 // 0: the padding grows
+	}{
+		{100, 100.0 / 6}, {300, 50}, {409, 409.0 / 6}, {550, 409.0 / 6},
+		{600, 0}, {700, 0}, {736, 0},
+		{737, 204.5}, {920, 204.5}, {2532, 204.5},
+	} {
+		t.Run(fmt.Sprintf("%d pixels", tc.height), func(t *testing.T) {
+			dir := t.TempDir()
+			var data bytes.Buffer
+			if err := png.Encode(&data, image.NewGray(image.Rect(0, 0, 300, tc.height))); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "shot.png"), data.Bytes(), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg := config.DefaultConfig()
+			cfg.Sources[0], cfg.Dst = filepath.Join(dir, "doc.md"), filepath.Join(dir, "doc.xlsx")
+			if err := New(cfg).Render(parser.Parse("![shot](shot.png)\n\nafter\n")); err != nil {
+				t.Fatal(err)
+			}
+			z, err := zip.OpenReader(cfg.Dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer z.Close()
+			anchors := readAnchors(t, z)
+			if len(anchors) != 1 {
+				t.Fatalf("got %d pictures", len(anchors))
+			}
+			f, err := excelize.OpenFile(cfg.Dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			imageRow := anchors[0].Row + 1
+			rowHeight, err := f.GetRowHeight(cfg.SheetName, imageRow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			padding, err := f.GetRowHeight(cfg.SheetName, imageRow+1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantPadding != 0 && math.Abs(padding-tc.wantPadding) > 1e-9 {
+				t.Errorf("padding = %v, want %v", padding, tc.wantPadding)
+			}
+			if tc.wantPadding == 0 && padding <= 409.0/6 {
+				t.Errorf("padding = %v, want more than %v", padding, 409.0/6)
+			}
+			// Row heights are points, 12700 EMU each.
+			picture := float64(anchors[0].Size.H) / 12700
+			if gap := rowHeight + padding - picture; gap < 0.15*rowHeight-1e-9 {
+				t.Errorf("picture of %v points leaves %v points under it in rows of %v and %v", picture, gap, rowHeight, padding)
+			}
+			// The paragraph starts with a blank row right under the padding.
+			if text, err := f.GetCellValue(cfg.SheetName, fmt.Sprintf("A%d", imageRow+3)); err != nil || text != "after" {
+				t.Errorf("text after the picture = %q, %v", text, err)
 			}
 		})
 	}

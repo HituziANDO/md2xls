@@ -27,6 +27,10 @@ import (
 
 const cellWidth = 20
 
+// pointsPerPixel converts a picture's pixels, drawn at 96 per inch, to the
+// points of row heights, 72 per inch.
+const pointsPerPixel = 0.75
+
 var httpRegex = regexp.MustCompile(`^https?://`)
 
 // Renderer converts parsed Markdown components to an Excel file.
@@ -404,7 +408,11 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 		return row, tmpDir, fmt.Errorf("set row height: %w", err)
 	}
 
-	options := &excelize.GraphicOptions{LockAspectRatio: true}
+	// A picture anchored at its cell with its own size keeps that size in
+	// Excel. Anchored at a start and an end cell, it would be stretched to
+	// cells that excelize measures otherwise than Excel draws them: excelize
+	// takes a row of h points as ceil(h*4/3.4) pixels, Excel draws h*4/3.
+	options := &excelize.GraphicOptions{LockAspectRatio: true, Positioning: "oneCell"}
 	// Match the legacy display dimensions and padding without rerendering PNG.
 	displayWidth, displayHeight := max(1, int(w*1.8)), max(1, int(h*1.8))
 	paddingHeight := h / 2
@@ -429,6 +437,11 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 		ext, data = ".jpeg", buf.Bytes()
 	}
 
+	// The padding row holds what the picture leaves of the image row and a
+	// gap. A shrunk picture, 1.8h pixels (1.35h points) tall, has always had
+	// 0.15h points to spare under an image row of h and padding of h/2, so a
+	// picture reaching further down keeps that gap.
+	paddingHeight = max(paddingHeight, float64(displayHeight)*pointsPerPixel-h+0.15*h)
 	if err := f.SetRowHeight(sheetName, row+1, paddingHeight); err != nil {
 		return row, tmpDir, fmt.Errorf("set padding height: %w", err)
 	}
