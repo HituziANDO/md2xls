@@ -28,6 +28,7 @@ archives:
       - README.md
       - docs/*.md
       - docs/ja/*.md
+      - skills/md2xls/SKILL.md
 
 changelog:
   sort: asc
