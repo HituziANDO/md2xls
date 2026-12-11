@@ -8,12 +8,14 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/HituziANDO/md2xls/internal/config"
@@ -382,9 +384,15 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 	}
 
 	oriImg, format, err := image.Decode(bytes.NewReader(data))
+	zoom := 1.0
 	if err == image.ErrFormat && isSVG(data) {
 		// Reading SVG from stdin keeps the image self-contained, including embedded screenshots.
-		cmd := exec.Command("rsvg-convert", "--format=png")
+		args := []string{"--format=png"}
+		if opts.SVGZoom > 1 {
+			zoom = opts.SVGZoom
+			args = append(args, "--zoom="+strconv.FormatFloat(zoom, 'f', -1, 64))
+		}
+		cmd := exec.Command("rsvg-convert", args...)
 		cmd.Stdin = bytes.NewReader(data)
 		pngData, renderErr := cmd.Output()
 		if renderErr != nil {
@@ -397,7 +405,15 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 		return fail(err)
 	}
 	rect := oriImg.Bounds()
-	oriW, oriH := float64(rect.Dx()), float64(rect.Dy())
+	// A zoomed SVG keeps the display size of its unzoomed rendering, which
+	// rsvg-convert rounds up as it does the zoomed size.
+	pixelW, pixelH := rect.Dx(), rect.Dy()
+	nominalW, nominalH := pixelW, pixelH
+	if zoom > 1 {
+		nominalW = int(math.Ceil(float64(pixelW)/zoom - 1e-9))
+		nominalH = int(math.Ceil(float64(pixelH)/zoom - 1e-9))
+	}
+	oriW, oriH := float64(nominalW), float64(nominalH)
 	scale := 1.0
 	if oriH > 409 {
 		scale = 409 / oriH
@@ -416,15 +432,15 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 	// Match the legacy display dimensions and padding without rerendering PNG.
 	displayWidth, displayHeight := max(1, int(w*1.8)), max(1, int(h*1.8))
 	paddingHeight := h / 2
-	useOriginalSize := displayWidth >= rect.Dx() && displayHeight >= rect.Dy()
+	useOriginalSize := displayWidth >= nominalW && displayHeight >= nominalH
 	if useOriginalSize {
-		displayWidth, displayHeight = rect.Dx(), rect.Dy()
+		displayWidth, displayHeight = nominalW, nominalH
 		paddingHeight = h / 6
 	}
 	ext := ".png"
 	if format == "png" {
-		options.ScaleX = float64(displayWidth) / oriW
-		options.ScaleY = float64(displayHeight) / oriH
+		options.ScaleX = scaleTo(displayWidth, pixelW)
+		options.ScaleY = scaleTo(displayHeight, pixelH)
 	} else {
 		resized := oriImg
 		if !useOriginalSize {
@@ -451,6 +467,13 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 		return row, tmpDir, fmt.Errorf("add picture: %w", err)
 	}
 	return row + 2, tmpDir, nil
+}
+
+// scaleTo returns the factor that takes a picture of the given pixels to
+// the display size. excelize truncates the scaled size, so the factor aims
+// half a pixel past the display size.
+func scaleTo(display, pixels int) float64 {
+	return (float64(display) + 0.5) / float64(pixels)
 }
 
 func isSVG(data []byte) bool {

@@ -818,6 +818,7 @@ heading_font_size:
 # images:
 #   local_only: false
 #   missing: warn
+#   svg_zoom: 1  # pixels per display pixel for SVG images; the display size stays the same
 
 # Optional individual column width overrides (Excel character units).
 # column_widths:

@@ -201,6 +201,7 @@ sheet_name: 在庫
 images:
   local_only: true
   missing: error
+  svg_zoom: 2
 column_widths:
   A: 14
   B: 34
@@ -214,6 +215,7 @@ print:
 ```
 
 - `images.local_only`: Markdown と同じディレクトリ以下の相対パスに限定し、URL、ディレクトリ外を指すシンボリックリンク、欠落・不正な画像をエラーにします。URLを許可したまま欠落をエラーにするには `images.missing: error` だけ指定します。
+- `images.svg_zoom`: SVG画像を、表示サイズの何倍の画素でPNGにするかを指定します（既定は `1`）。表示サイズは変わりません。`2` や `3` にすると、SVGの中のスクリーンショットの小さな文字なども、Excelで拡大したときに粗くなりにくくなります。そのぶんブックは大きくなります。
 - `column_widths`: 大文字のExcel列名ごとに幅を指定します。単位はExcelの文字幅です。
 - `print.paper`: `A3`、`A4`、`Letter`、`Legal`。向きは `portrait` または `landscape` です。収めるページ数の `0` は制限なし、片方だけ指定するともう片方は制限なしです。`print.area` は省略可能な単一のセル範囲です。
 

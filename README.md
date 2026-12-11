@@ -202,6 +202,7 @@ sheet_name: Inventory
 images:
   local_only: true
   missing: error
+  svg_zoom: 2
 column_widths:
   A: 14
   B: 34
@@ -218,6 +219,10 @@ print:
   directory, disallows URLs and symlinks that leave that directory, and
   makes missing or invalid images an error. Without it, `images.missing:
   error` enables strict errors while retaining HTTP(S) image support.
+- `images.svg_zoom` renders SVG images with this many times the pixels of
+  their display size (default `1`). The display size stays the same, so `2`
+  or `3` keeps small text, such as in a screenshot inside the SVG, sharp
+  when zoomed in Excel, at the cost of a larger workbook.
 - `column_widths` overrides individual columns in Excel character units.
   Use uppercase column names; unspecified columns keep their defaults.
 - `print.paper` accepts `A3`, `A4`, `Letter`, or `Legal`. Orientation is

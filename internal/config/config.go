@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/hex"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"strings"
@@ -28,6 +29,9 @@ type HeadingFontSize struct {
 type ImageOptions struct {
 	LocalOnly bool   `yaml:"local_only"`
 	Missing   string `yaml:"missing"`
+	// SVGZoom renders SVG images with this many times the pixels of their
+	// display size, which stays the same. 0 means 1.
+	SVGZoom float64 `yaml:"svg_zoom"`
 }
 
 type PrintOptions struct {
@@ -290,6 +294,9 @@ func (cfg Config) Validate() error {
 	}
 	if cfg.Images.LocalOnly && cfg.Images.Missing == "warn" {
 		return fmt.Errorf("images.local_only requires images.missing to be error or omitted")
+	}
+	if zoom := cfg.Images.SVGZoom; zoom != 0 && (!(zoom >= 1) || math.IsInf(zoom, 1)) {
+		return fmt.Errorf("images.svg_zoom must be a number of 1 or more")
 	}
 	switch cfg.Print.Paper {
 	case "", "A3", "A4", "Letter", "Legal":

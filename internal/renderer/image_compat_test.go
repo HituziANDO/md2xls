@@ -237,3 +237,64 @@ func TestRenderSVGWithEmbeddedScreenshot(t *testing.T) {
 		}
 	}
 }
+
+func TestScaleToKeepsDisplaySize(t *testing.T) {
+	for pixels := 1; pixels <= 1500; pixels++ {
+		for display := 1; display <= 1500; display++ {
+			if got := int(float64(pixels) * scaleTo(display, pixels)); got != display {
+				t.Fatalf("%d pixels scaled to %d: got %d", pixels, display, got)
+			}
+		}
+	}
+}
+
+func TestRenderSVGZoom(t *testing.T) {
+	if _, err := exec.LookPath("rsvg-convert"); err != nil {
+		t.Skip("rsvg-convert is required for SVG input")
+	}
+	dir := t.TempDir()
+	// A width with a fraction checks that the display size matches the
+	// unzoomed rendering, which rounds it up to 101 pixels.
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="100.2" height="50"><rect width="40" height="20" fill="blue"/></svg>`
+	if err := os.WriteFile(filepath.Join(dir, "chart.svg"), []byte(svg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		zoom               float64
+		pixelW, pixelH     int
+		displayW, displayH int
+	}{
+		{0, 101, 50, 101, 50},
+		{3, 301, 150, 101, 50},
+	} {
+		t.Run(fmt.Sprintf("zoom %g", tc.zoom), func(t *testing.T) {
+			cfg := config.DefaultConfig()
+			cfg.Sources[0], cfg.Dst = filepath.Join(dir, "chart.md"), filepath.Join(dir, fmt.Sprintf("chart-%g.xlsx", tc.zoom))
+			cfg.Images.LocalOnly = true
+			cfg.Images.SVGZoom = tc.zoom
+			if err := New(cfg).Render(parser.Parse("![chart](chart.svg)")); err != nil {
+				t.Fatal(err)
+			}
+			z, err := zip.OpenReader(cfg.Dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer z.Close()
+			media, err := fsRead(z, "xl/media/image1.png")
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := png.Decode(bytes.NewReader(media))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if size := img.Bounds().Size(); size.X != tc.pixelW || size.Y != tc.pixelH {
+				t.Errorf("embedded PNG is %v, want %dx%d", size, tc.pixelW, tc.pixelH)
+			}
+			anchors := readAnchors(t, z)
+			if want := (anchorSize{tc.displayW * 9525, tc.displayH * 9525}); len(anchors) != 1 || anchors[0].Size != want {
+				t.Errorf("display size = %v, want %v", anchors, want)
+			}
+		})
+	}
+}
