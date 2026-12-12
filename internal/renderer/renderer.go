@@ -8,12 +8,14 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/HituziANDO/md2xls/internal/config"
@@ -26,6 +28,10 @@ import (
 )
 
 const cellWidth = 20
+
+// pointsPerPixel converts a picture's pixels, drawn at 96 per inch, to the
+// points of row heights, 72 per inch.
+const pointsPerPixel = 0.75
 
 var httpRegex = regexp.MustCompile(`^https?://`)
 
@@ -378,9 +384,15 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 	}
 
 	oriImg, format, err := image.Decode(bytes.NewReader(data))
+	zoom := 1.0
 	if err == image.ErrFormat && isSVG(data) {
 		// Reading SVG from stdin keeps the image self-contained, including embedded screenshots.
-		cmd := exec.Command("rsvg-convert", "--format=png")
+		args := []string{"--format=png"}
+		if opts.SVGZoom > 1 {
+			zoom = opts.SVGZoom
+			args = append(args, "--zoom="+strconv.FormatFloat(zoom, 'f', -1, 64))
+		}
+		cmd := exec.Command("rsvg-convert", args...)
 		cmd.Stdin = bytes.NewReader(data)
 		pngData, renderErr := cmd.Output()
 		if renderErr != nil {
@@ -393,7 +405,15 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 		return fail(err)
 	}
 	rect := oriImg.Bounds()
-	oriW, oriH := float64(rect.Dx()), float64(rect.Dy())
+	// A zoomed SVG keeps the display size of its unzoomed rendering, which
+	// rsvg-convert rounds up as it does the zoomed size.
+	pixelW, pixelH := rect.Dx(), rect.Dy()
+	nominalW, nominalH := pixelW, pixelH
+	if zoom > 1 {
+		nominalW = int(math.Ceil(float64(pixelW)/zoom - 1e-9))
+		nominalH = int(math.Ceil(float64(pixelH)/zoom - 1e-9))
+	}
+	oriW, oriH := float64(nominalW), float64(nominalH)
 	scale := 1.0
 	if oriH > 409 {
 		scale = 409 / oriH
@@ -404,19 +424,23 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 		return row, tmpDir, fmt.Errorf("set row height: %w", err)
 	}
 
-	options := &excelize.GraphicOptions{LockAspectRatio: true}
+	// A picture anchored at its cell with its own size keeps that size in
+	// Excel. Anchored at a start and an end cell, it would be stretched to
+	// cells that excelize measures otherwise than Excel draws them: excelize
+	// takes a row of h points as ceil(h*4/3.4) pixels, Excel draws h*4/3.
+	options := &excelize.GraphicOptions{LockAspectRatio: true, Positioning: "oneCell"}
 	// Match the legacy display dimensions and padding without rerendering PNG.
 	displayWidth, displayHeight := max(1, int(w*1.8)), max(1, int(h*1.8))
 	paddingHeight := h / 2
-	useOriginalSize := displayWidth >= rect.Dx() && displayHeight >= rect.Dy()
+	useOriginalSize := opts.OriginalSize || displayWidth >= nominalW && displayHeight >= nominalH
 	if useOriginalSize {
-		displayWidth, displayHeight = rect.Dx(), rect.Dy()
+		displayWidth, displayHeight = nominalW, nominalH
 		paddingHeight = h / 6
 	}
 	ext := ".png"
 	if format == "png" {
-		options.ScaleX = float64(displayWidth) / oriW
-		options.ScaleY = float64(displayHeight) / oriH
+		options.ScaleX = scaleTo(displayWidth, pixelW)
+		options.ScaleY = scaleTo(displayHeight, pixelH)
 	} else {
 		resized := oriImg
 		if !useOriginalSize {
@@ -429,15 +453,32 @@ func renderImage(f *excelize.File, sheetName string, cellName string, row int, i
 		ext, data = ".jpeg", buf.Bytes()
 	}
 
-	if err := f.SetRowHeight(sheetName, row+1, paddingHeight); err != nil {
-		return row, tmpDir, fmt.Errorf("set padding height: %w", err)
+	// The padding row holds what the picture leaves of the image row and a
+	// gap. A shrunk picture, 1.8h pixels (1.35h points) tall, has always had
+	// 0.15h points to spare under an image row of h and padding of h/2, so a
+	// picture reaching further down keeps that gap.
+	paddingHeight = max(paddingHeight, float64(displayHeight)*pointsPerPixel-h+0.15*h)
+	// A row holds at most 409 points, so a taller padding takes several
+	// rows of the same height.
+	paddingRows := int(math.Ceil(paddingHeight / excelize.MaxRowHeight))
+	for i := 1; i <= paddingRows; i++ {
+		if err := f.SetRowHeight(sheetName, row+i, paddingHeight/float64(paddingRows)); err != nil {
+			return row, tmpDir, fmt.Errorf("set padding height: %w", err)
+		}
 	}
 	if err := f.AddPictureFromBytes(sheetName, cellName, &excelize.Picture{
 		Extension: ext, File: data, Format: options,
 	}); err != nil {
 		return row, tmpDir, fmt.Errorf("add picture: %w", err)
 	}
-	return row + 2, tmpDir, nil
+	return row + 1 + paddingRows, tmpDir, nil
+}
+
+// scaleTo returns the factor that takes a picture of the given pixels to
+// the display size. excelize truncates the scaled size, so the factor aims
+// half a pixel past the display size.
+func scaleTo(display, pixels int) float64 {
+	return (float64(display) + 0.5) / float64(pixels)
 }
 
 func isSVG(data []byte) bool {
