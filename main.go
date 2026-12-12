@@ -23,7 +23,7 @@ import (
 )
 
 // Set by goreleaser via ldflags.
-var version = "1.6.1"
+var version = "1.7.0"
 
 func main() {
 	if err := run(); err != nil {
